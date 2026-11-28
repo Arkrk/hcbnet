@@ -1,0 +1,22 @@
+---
+---
+
+<meta name="color-scheme" content="light dark" />
+<script is:inline>
+  (() => {
+    try {
+      const stored = localStorage.getItem('color-scheme');
+      const scheme =
+        stored === 'light' || stored === 'dark' ? stored : 'light dark';
+      const meta = document.querySelector('meta[name="color-scheme"]');
+      if (meta) meta.setAttribute('content', scheme);
+      const isDark =
+        scheme === 'dark' ||
+        (scheme === 'light dark' &&
+          window.matchMedia('(prefers-color-scheme: dark)').matches);
+      document.documentElement.classList.toggle('dark', isDark);
+    } catch {
+      // Ignore storage access errors and rely on CSS prefers-color-scheme
+    }
+  })();
+</script>

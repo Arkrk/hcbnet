@@ -1,0 +1,13 @@
+@import "tailwindcss";
+@import "@hcbnet/markdown/styles.css";
+
+@custom-variant dark (&:where(.dark, .dark *, [data-theme="dark"], [data-theme="dark"] *));
+
+@layer base {
+  body {
+    background-color: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-body, system-ui, -apple-system, sans-serif);
+    -webkit-font-smoothing: antialiased;
+  }
+}

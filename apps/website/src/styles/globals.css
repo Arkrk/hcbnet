@@ -1,0 +1,318 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/jetbrains-mono";
+@import "@hcbnet/markdown/styles.css";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --font-sans: 'Inter Variable', system-ui, -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
+  --font-heading: var(--font-sans);
+  --font-mono: 'JetBrains Mono Variable', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.35);
+  --radius-2xl: calc(var(--radius) * 1.75);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+
+  --color-hovercard: var(--hovercard);
+  --color-hovercard-foreground: var(--hovercard-foreground);
+
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-active: var(--primary-active);
+
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary-hover: var(--secondary-hover);
+  --color-secondary-active: var(--secondary-active);
+
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-active: var(--accent-active);
+
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+
+  --color-outline-hover: var(--outline-hover);
+  --color-outline-active: var(--outline-active);
+
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-destructive-hover: var(--destructive-hover);
+  --color-destructive-active: var(--destructive-active);
+
+  --color-disabled: var(--disabled);
+  --color-disabled-foreground: var(--disabled-foreground);
+  --color-disabled-border: var(--disabled-border);
+
+  --color-border: var(--border);
+  --color-border-hover: var(--border-hover);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --shadow-popover: var(--popover-shadow);
+}
+
+:root {
+  color-scheme: light dark;
+
+  --radius: 0.625rem;
+
+  --background: oklch(0.99 0 0);
+  --foreground: oklch(0.16 0 0);
+
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.16 0 0);
+
+  --popover: oklch(0.992 0 0);
+  --popover-foreground: oklch(0.16 0 0);
+
+  --hovercard: oklch(1 0 0);
+  --hovercard-foreground: oklch(0.16 0 0);
+
+  --primary: oklch(0.285 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --primary-hover: oklch(0.23 0 0);
+  --primary-active: oklch(0.18 0 0);
+
+  --secondary: oklch(0.92 0 0);
+  --secondary-foreground: oklch(0.17 0 0);
+  --secondary-hover: oklch(0.875 0 0);
+  --secondary-active: oklch(0.83 0 0);
+
+  --accent: oklch(0.945 0 0);
+  --accent-foreground: oklch(0.16 0 0);
+  --accent-hover: oklch(0.905 0 0);
+  --accent-active: oklch(0.865 0 0);
+
+  --muted: oklch(0.955 0 0);
+  --muted-foreground: oklch(0.46 0 0);
+
+  --outline-hover: oklch(0.96 0 0);
+  --outline-active: oklch(0.92 0 0);
+
+  --destructive: oklch(0.555 0.22 25);
+  --destructive-foreground: oklch(0.99 0 0);
+  --destructive-hover: oklch(0.495 0.22 25);
+  --destructive-active: oklch(0.435 0.22 25);
+
+  --disabled: oklch(0.94 0 0);
+  --disabled-foreground: oklch(0.57 0 0);
+  --disabled-border: oklch(0.88 0 0);
+
+  --border: oklch(0.89 0 0);
+  --border-hover: oklch(0.76 0 0);
+  --input: oklch(0.89 0 0);
+  --ring: oklch(0.32 0 0);
+
+  --popover-shadow: 0 12px 30px -6px rgb(0 0 0 / 0.14), 0 4px 10px -4px rgb(0 0 0 / 0.08);
+
+  &:has(> head > meta[name="color-scheme"][content="dark"]) {
+    color-scheme: dark;
+  }
+
+  &:has(> head > meta[name="color-scheme"][content="light"]) {
+    color-scheme: light;
+  }
+}
+
+.dark {
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.96 0 0);
+
+  --card: oklch(0.19 0 0);
+  --card-foreground: oklch(0.96 0 0);
+
+  --popover: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.96 0 0);
+
+  --hovercard: oklch(0.205 0 0);
+  --hovercard-foreground: oklch(0.96 0 0);
+
+  --primary: oklch(0.925 0 0);
+  --primary-foreground: oklch(0.16 0 0);
+  --primary-hover: oklch(0.865 0 0);
+  --primary-active: oklch(0.805 0 0);
+
+  --secondary: oklch(0.275 0 0);
+  --secondary-foreground: oklch(0.94 0 0);
+  --secondary-hover: oklch(0.325 0 0);
+  --secondary-active: oklch(0.375 0 0);
+
+  --accent: oklch(0.25 0 0);
+  --accent-foreground: oklch(0.96 0 0);
+  --accent-hover: oklch(0.30 0 0);
+  --accent-active: oklch(0.35 0 0);
+
+  --muted: oklch(0.23 0 0);
+  --muted-foreground: oklch(0.71 0 0);
+
+  --outline-hover: oklch(0.23 0 0);
+  --outline-active: oklch(0.28 0 0);
+
+  --destructive: oklch(0.62 0.21 24);
+  --destructive-foreground: oklch(0.99 0 0);
+  --destructive-hover: oklch(0.56 0.21 24);
+  --destructive-active: oklch(0.50 0.21 24);
+
+  --disabled: oklch(0.22 0 0);
+  --disabled-foreground: oklch(0.52 0 0);
+  --disabled-border: oklch(0.30 0 0);
+
+  --border: oklch(0.31 0 0);
+  --border-hover: oklch(0.45 0 0);
+  --input: oklch(0.31 0 0);
+  --ring: oklch(0.82 0 0);
+
+  --popover-shadow: 0 14px 34px -6px rgb(0 0 0 / 0.55), 0 4px 12px -4px rgb(0 0 0 / 0.4);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) {
+    --background: oklch(0.145 0 0);
+    --foreground: oklch(0.96 0 0);
+
+    --card: oklch(0.19 0 0);
+    --card-foreground: oklch(0.96 0 0);
+
+    --popover: oklch(0.205 0 0);
+    --popover-foreground: oklch(0.96 0 0);
+
+    --hovercard: oklch(0.205 0 0);
+    --hovercard-foreground: oklch(0.96 0 0);
+
+    --primary: oklch(0.925 0 0);
+    --primary-foreground: oklch(0.16 0 0);
+    --primary-hover: oklch(0.865 0 0);
+    --primary-active: oklch(0.805 0 0);
+
+    --secondary: oklch(0.275 0 0);
+    --secondary-foreground: oklch(0.94 0 0);
+    --secondary-hover: oklch(0.325 0 0);
+    --secondary-active: oklch(0.375 0 0);
+
+    --accent: oklch(0.25 0 0);
+    --accent-foreground: oklch(0.96 0 0);
+    --accent-hover: oklch(0.30 0 0);
+    --accent-active: oklch(0.35 0 0);
+
+    --muted: oklch(0.23 0 0);
+    --muted-foreground: oklch(0.71 0 0);
+
+    --outline-hover: oklch(0.23 0 0);
+    --outline-active: oklch(0.28 0 0);
+
+    --destructive: oklch(0.62 0.21 24);
+    --destructive-foreground: oklch(0.99 0 0);
+    --destructive-hover: oklch(0.56 0.21 24);
+    --destructive-active: oklch(0.50 0.21 24);
+
+    --disabled: oklch(0.22 0 0);
+    --disabled-foreground: oklch(0.52 0 0);
+    --disabled-border: oklch(0.30 0 0);
+
+    --border: oklch(0.31 0 0);
+    --border-hover: oklch(0.45 0 0);
+    --input: oklch(0.31 0 0);
+    --ring: oklch(0.82 0 0);
+
+    --popover-shadow: 0 14px 34px -6px rgb(0 0 0 / 0.55), 0 4px 12px -4px rgb(0 0 0 / 0.4);
+  }
+}
+
+@media (forced-colors: active) {
+  :root {
+    --border: ButtonBorder;
+    --border-hover: Highlight;
+    --ring: Highlight;
+    --disabled: Canvas;
+    --disabled-foreground: GrayText;
+    --disabled-border: GrayText;
+  }
+}
+
+/* 独自 Popover コンポーネントの Top-Layer 開閉アニメーション & 吹き出し位置制御 */
+[data-ui-popover] {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  overflow: visible;
+  opacity: 0;
+  transform-origin: var(--popover-origin, 50% 0%);
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 180ms;
+  transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  transition-behavior: allow-discrete;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-ui-popover] {
+    transform: scale(0.94) translate3d(var(--popover-enter-x, 0px), var(--popover-enter-y, -4px), 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-ui-popover] {
+    transition-duration: 90ms;
+  }
+}
+
+[data-ui-popover][popover]:not(:popover-open),
+[data-ui-popover]:not([popover]):not([data-open="true"]) {
+  display: none;
+}
+
+:is(
+  [data-ui-popover][popover]:popover-open,
+  [data-ui-popover]:not([popover])[data-open="true"]
+) {
+  display: block;
+}
+
+:is(
+  [data-ui-popover][popover]:popover-open,
+  [data-ui-popover]:not([popover])[data-open="true"]
+):not([data-closing]) {
+  opacity: 1;
+
+  @starting-style {
+    opacity: 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    transform: scale(1) translate3d(0, 0, 0);
+
+    @starting-style {
+      transform: scale(0.94) translate3d(var(--popover-enter-x, 0px), var(--popover-enter-y, -4px), 0);
+    }
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  html {
+    font-family: var(--font-sans);
+  }
+
+  body {
+    @apply bg-background text-foreground antialiased;
+  }
+}

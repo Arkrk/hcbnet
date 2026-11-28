@@ -1,0 +1,28 @@
+---
+import BaseLayout from "@/components/layout/BaseLayout.astro";
+import { renderMarkdown } from "@hcbnet/markdown";
+import { Code } from "reicon-astro";
+
+const sampleMarkdown = `
+## Phase 1 セットアップ完了
+
+\`packages/markdown\` と \`apps/website\` の連携テストです。
+
+:::note[構成メモ]
+**[Astro](https://astro.build) + [Tailwind CSS v4](https://tailwindcss.com) + shadcn/ui + Reicon** が正常に動作しています。
+:::
+`;
+
+const { html } = await renderMarkdown(sampleMarkdown);
+---
+
+<BaseLayout title="hcbnet">
+    <section class="space-y-6">
+        <div class="flex items-center gap-2 text-sm text-muted-foreground">
+            <Code size={18} />
+            <span>Phase 1 Foundation</span>
+        </div>
+        <h1 class="text-3xl font-bold tracking-tight">hcbnet</h1>
+        <div class="md-content" set:html={html} />
+    </section>
+</BaseLayout>

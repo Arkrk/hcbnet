@@ -303,6 +303,108 @@
   }
 }
 
+/* フローティングナビゲーションのピル ⇄ メニューカード・モーフィングアニメーション */
+[data-floating-nav-backdrop] {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 220ms ease-out;
+}
+
+[data-floating-nav-backdrop][data-open="true"] {
+  opacity: 1;
+  pointer-events: auto;
+  transition: opacity 280ms ease-out;
+}
+
+[data-floating-nav-shell] {
+  width: var(--nav-closed-w, 120px);
+  height: var(--nav-closed-h, 44px);
+  border-radius: 22px;
+  transition-property: width, height, border-radius, background-color, border-color, box-shadow;
+  transition-duration: 280ms;
+  transition-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+[data-floating-nav-shell][data-open="true"] {
+  width: var(--nav-open-w, min(336px, calc(100dvw - 24px)));
+  height: var(--nav-open-h, 248px);
+  border-radius: 20px;
+  transition-duration: 420ms;
+  /* 旧ブラウザ向けフォールバック */
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  /* モダンブラウザ向けスプリングイージング（わずかなオーバーシュートで自然に収束） */
+  transition-timing-function: linear(
+    0, 0.012 1.5%, 0.05 3.3%, 0.195 7.2%, 0.62 16%, 0.875 24%,
+    0.992 32%, 1.024 40%, 1.025 46%, 1.01 58%, 1.001 72%, 0.999 85%, 1
+  );
+}
+
+[data-floating-nav-trigger] {
+  opacity: 1;
+  transition: opacity 180ms ease-out 110ms, transform 240ms ease-out 80ms;
+}
+
+[data-floating-nav-shell][data-open="true"] [data-floating-nav-trigger] {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 110ms ease-out, transform 180ms ease-out;
+}
+
+[data-floating-nav-panel] {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 130ms ease-out, transform 200ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+[data-floating-nav-shell][data-open="true"] [data-floating-nav-panel] {
+  opacity: 1;
+  pointer-events: auto;
+  transition: opacity 220ms ease-out 75ms, transform 340ms cubic-bezier(0.22, 1, 0.36, 1) 40ms;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-floating-nav-shell][data-open="true"] [data-floating-nav-trigger] {
+    transform: scale(0.86);
+  }
+
+  [data-floating-nav-panel] {
+    transform: translate3d(-50%, 10px, 0) scale(0.95);
+  }
+
+  [data-floating-nav-shell][data-open="true"] [data-floating-nav-panel] {
+    transform: translate3d(-50%, 0, 0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-floating-nav-backdrop],
+  [data-floating-nav-backdrop][data-open="true"] {
+    transition-duration: 90ms;
+  }
+
+  [data-floating-nav-shell],
+  [data-floating-nav-shell][data-open="true"] {
+    transition-property: opacity, background-color, border-color;
+    transition-duration: 100ms;
+    transition-timing-function: ease-out;
+  }
+
+  [data-floating-nav-trigger],
+  [data-floating-nav-shell][data-open="true"] [data-floating-nav-trigger],
+  [data-floating-nav-panel],
+  [data-floating-nav-shell][data-open="true"] [data-floating-nav-panel] {
+    transition-property: opacity;
+    transition-duration: 100ms;
+    transition-delay: 0ms;
+    transform: none;
+  }
+
+  [data-floating-nav-panel],
+  [data-floating-nav-shell][data-open="true"] [data-floating-nav-panel] {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
 @layer base {
   * {
     @apply border-border;

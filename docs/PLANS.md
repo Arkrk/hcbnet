@@ -66,6 +66,7 @@
 * `layout/`: サイト共通枠組み（`Header.astro`, `Footer.astro`, `Navigation.astro`, `SeoHead.astro`, `ThemeInitScript.astro`）
 * `shared/`: 再利用可能な表示部品（`PostCard.astro`, `CategoryBadge.astro`, `TagList.astro`, `GalleryGrid.astro`）
 * `interactive/`: クライアントJSを持つ軽量アイランド部品
+  * `FloatingNav.tsx`: ページ下部中央のフローティング `MENU` ボタンから3列×2行タイルグリッドへ滑らかにモーフィング展開するナビゲーションメニュー
   * `ThemeToggle.tsx`: 汎用 `Dropdown`（`mode="toggle"`）＋3列グリッドによるライト・ダーク・システム切替UI
   * `LikeButton.tsx`: 記事のいいねカウント表示・押下処理
   * `DetailModal.tsx`: `girls` / `gadgets` クリック時の拡大画像＆解説表示モーダル

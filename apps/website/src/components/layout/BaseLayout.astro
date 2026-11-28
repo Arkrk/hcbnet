@@ -3,6 +3,7 @@ import "@/styles/globals.css";
 import ThemeInitScript from "@/components/layout/ThemeInitScript.astro";
 import Header from "@/components/layout/Header.astro";
 import Footer from "@/components/layout/Footer.astro";
+import { FloatingNav } from "@/components/interactive/FloatingNav";
 
 interface Props {
     title?: string;
@@ -13,6 +14,8 @@ const {
     title = "hcbnet",
     description = "個人ブログ・制作物・ガジェット・アニメ記録",
 } = Astro.props;
+
+const currentPath = Astro.url.pathname;
 ---
 
 <!doctype html>
@@ -30,5 +33,6 @@ const {
             <slot />
         </main>
         <Footer />
+        <FloatingNav client:load currentPath={currentPath} />
     </body>
 </html>

@@ -3,7 +3,7 @@ export type PostStatus = 'draft' | 'published';
 export type CategoryType = 'blog' | 'diary';
 export type SeasonCour = 'winter' | 'spring' | 'summer' | 'autumn';
 
-export interface Post {
+export type Post = {
   id: string;
   type: PostType;
   title: string;
@@ -19,27 +19,27 @@ export interface Post {
   published_at: string | null;
   created_at: string;
   updated_at: string;
-}
+};
 
-export interface Category {
+export type Category = {
   id: string;
   type: CategoryType;
   name: string;
   slug: string;
-}
+};
 
-export interface Tag {
+export type Tag = {
   id: string;
   name: string;
   slug: string;
-}
+};
 
-export interface PostTag {
+export type PostTag = {
   post_id: string;
   tag_id: string;
-}
+};
 
-export interface AnimeGirl {
+export type AnimeGirl = {
   id: string;
   season_year: number;
   season_cour: SeasonCour;
@@ -49,9 +49,9 @@ export interface AnimeGirl {
   description_md: string;
   sort_order: number;
   created_at: string;
-}
+};
 
-export interface Gadget {
+export type Gadget = {
   id: string;
   name: string;
   category: string | null;
@@ -60,19 +60,19 @@ export interface Gadget {
   product_url: string | null;
   sort_order: number;
   created_at: string;
-}
+};
 
-export interface Page {
+export type Page = {
   slug: string;
   title: string;
   content_md: string;
   updated_at: string;
-}
+};
 
-export interface PostWithRelations extends Post {
+export type PostWithRelations = Post & {
   category: Category | null;
   tags: Tag[];
-}
+};
 
 export type PostInsert = Omit<Post, 'id' | 'likes_count' | 'created_at' | 'updated_at'> & {
   id?: string;
@@ -103,44 +103,86 @@ export type GadgetUpdate = Partial<Omit<Gadget, 'id' | 'created_at'>>;
 
 export type PageUpsert = Omit<Page, 'updated_at'> & { updated_at?: string };
 
-export interface Database {
+export type Database = {
   public: {
     Tables: {
       posts: {
         Row: Post;
         Insert: PostInsert;
         Update: PostUpdate;
+        Relationships: [
+          {
+            foreignKeyName: 'posts_category_id_fkey';
+            columns: ['category_id'];
+            isOneToOne: false;
+            referencedRelation: 'categories';
+            referencedColumns: ['id'];
+          },
+        ];
       };
       categories: {
         Row: Category;
         Insert: CategoryInsert;
         Update: CategoryUpdate;
+        Relationships: [];
       };
       tags: {
         Row: Tag;
         Insert: TagInsert;
         Update: TagUpdate;
+        Relationships: [];
       };
       post_tags: {
         Row: PostTag;
         Insert: PostTag;
         Update: Partial<PostTag>;
+        Relationships: [
+          {
+            foreignKeyName: 'post_tags_post_id_fkey';
+            columns: ['post_id'];
+            isOneToOne: false;
+            referencedRelation: 'posts';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'post_tags_tag_id_fkey';
+            columns: ['tag_id'];
+            isOneToOne: false;
+            referencedRelation: 'tags';
+            referencedColumns: ['id'];
+          },
+        ];
       };
       anime_girls: {
         Row: AnimeGirl;
         Insert: AnimeGirlInsert;
         Update: AnimeGirlUpdate;
+        Relationships: [];
       };
       gadgets: {
         Row: Gadget;
         Insert: GadgetInsert;
         Update: GadgetUpdate;
+        Relationships: [];
       };
       pages: {
         Row: Page;
         Insert: PageUpsert;
         Update: Partial<Omit<Page, 'slug'>>;
+        Relationships: [];
       };
     };
+    Views: Record<string, never>;
+    Functions: {
+      toggle_post_like: {
+        Args: {
+          target_post_id: string;
+          delta: number;
+        };
+        Returns: number;
+      };
+    };
+    Enums: Record<string, never>;
+    CompositeTypes: Record<string, never>;
   };
-}
+};

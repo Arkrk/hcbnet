@@ -20,13 +20,14 @@
 | :--- | :--- | :--- |
 | **モノレポ管理** | **Turborepo + pnpm workspaces** | アプリ間の共通ロジック・型・スタイル共有、ビルドキャッシュの高速化、差分デプロイの制御 |
 | **ブログサイト (SSG)** | **Astro (v7系) + TypeScript** | デフォルトゼロJSの高速な静的生成と、必要箇所のみJSを動かすアイランドアーキテクチャ |
-| **CMS Webアプリ** | **Next.js (App Router) + TypeScript** | 認証ガード付き管理画面、API Routes、リッチエディタ・各種管理フォームの実装 |
+| **CMS Webアプリ** | **Next.js (App Router) + TypeScript** | GitHub OAuth 認証ガード付き管理画面、API Routes、リッチエディタ・各種管理フォームの実装 |
 | **スタイリング基盤** | **Tailwind CSS** | ブログ・CMS双方のレイアウト、ユーティリティスタイリング、CSS変数ベースのテーマ管理 |
 | **ブログサイト UI** | **独自UIコンポーネントライブラリ** (`apps/website/src/components/ui/`) | `globals.css` の統一カラートークンと Tailwind CSS / ネイティブ Web API（Popover API 等）で構築した軽量・再利用可能なUI部品 |
 | **CMS UIライブラリ** | **Arc UI (`https://uiarc.dev`)** | モーションを備えた高品質なReactコンポーネント群をソースコードとして導入し、CMSの操作体験を向上 |
 | **ダークモード管理** | **next-themes** (CMS) / **インラインスクリプト + `color-scheme` CSS変数** (Website) | ライト・ダーク・システムの3段階テーマ切替と、初期描画時のチラつき（FOUC）防止 |
 | **アイコンセット** | **Reicon (`https://reicon.dev`)** | Outline / Filled の2ウェイトを備えたMITライセンスアイコンを両アプリの標準アイコンとして採用 |
-| **DB / 認証 / 画像** | **Supabase** (PostgreSQL / Auth / Storage / RPC) | コンテンツデータの永続化、管理者認証、画像ストレージ、いいね数のアトミック更新 |
+| **DB / 認証 / RPC** | **Supabase** (PostgreSQL / GitHub OAuth / RPC) | コンテンツデータの永続化、GitHub OAuth による単一管理者認証、いいね数のアトミック更新 |
+| **画像ストレージ** | **Cloudflare R2** (S3互換API + カスタムドメイン配信) | 画像ファイルの一元保管・削除と、カスタムドメイン経由のエッジ配信（`@aws-sdk/client-s3` でCMSから直接操作） |
 | **リッチエディタ** | **Tiptap (v3系) + `@tiptap/markdown`** | WYSIWYG編集とMarkdown形式でのシリアライズ/デシリアライズ |
 | **Markdown変換基盤** | **unified (`remark` / `rehype` / `shiki`)** | 共通パッケージ内でAST変換・シンタックスハイライトを行い、CMSプレビューとAstro本番ビルドで同一HTMLを出力 |
 | **独自記法 / 脚注** | **`remark-directive` + `remark-gfm`** | コールアウト・YouTube埋め込み・ネタバレ独自記法のパースと、テーブル・脚注のサポート |
@@ -75,6 +76,7 @@
 
 #### CMS側コンポーネント構成 (`apps/cms/src/components/`)
 * `ui/`: Arc UI から導入した汎用プリミティブ部品（`Button`, `Dialog`, `Tabs`, `Switch`, `Toast` 等）
+* `auth/`: GitHub OAuth 認証部品（`GitHubLoginButton`, `LogoutButton`）
 * `layout/`: 管理画面の骨格（`AppSidebar`, `PageHeader`, `ThemeSwitcher`, `SplitPaneLayout`）
 * `editor/`: 執筆・プレビュー関連部品（`RichEditor`, `EditorToolbar`, `MarkdownSourceEditor`, `LivePreview`, `BlockInsertModals`）
 * `features/`: ドメイン固有の業務部品
@@ -98,7 +100,7 @@
 | `/about` | **About** | プロフィール・スキル・SNSリンクなどの自己紹介ページ（Markdownで編集可能） |
 
 ### 4.2 CMS Webアプリ（`apps/cms`）サイドバー構成
-ログイン後、左サイドバーから全コンテンツへシームレスにアクセスできる構成とする。
+GitHub OAuth ログイン後、左サイドバーから全コンテンツへシームレスにアクセスできる構成とする。
 
 * **Dashboard**: 各コンテンツの公開数・総いいね数のサマリー、ブログのビルドステータス確認
 * **Blog**: Blog記事の一覧・検索・新規作成・編集・公開管理
@@ -107,7 +109,7 @@
 * **Girls**: クール別（例: `2026年秋`）のフィルタリング、最大4枠のキャラ登録・画像アップロード・解説編集
 * **Gadgets**: ガジェットの登録・画像アップロード・カテゴリー/解説編集・並び順調整
 * **About**: 自己紹介ページ本文（Markdown）の編集・プレビュー
-* **Media**: Supabase Storage上のアップロード済み画像の一覧・削除・URLコピー
+* **Media**: Cloudflare R2（S3互換API）上のアップロード済み画像の一覧・削除・カスタムドメイン配信URLコピー（Next.js API Route 経由でアップロード・管理し、R2側CORS設定不要）
 
 ---
 
@@ -140,7 +142,7 @@
 
 ### 5.3 その他の動的機能（SSG最適化設計）
 * **記事への「いいね」機能**:
-  * クライアント側のアイランドコンポーネント（`LikeButton.tsx`）から **Supabase RPC（PostgreSQL関数）** を直接呼び出してカウントをアトミック更新する。
+  * クライアント側のアイランドコンポーネント（`LikeButton.tsx`）から **Supabase RPC（PostgreSQL関数 `toggle_post_like`）** を直接呼び出してカウントをアトミック更新する。
   * `localStorage` でいいね済み状態を保持し、連打防止およびトグル（取り消し）制御を行う。
 * **Spotify 再生中／直近再生曲ウィジェット**:
   * Serverless Function を経由してサーバー環境変数の `SPOTIFY_REFRESH_TOKEN` でアクセストークンを更新し、`currently-playing` → `recently-played?limit=1` の順で取得する。
@@ -150,10 +152,18 @@
 
 ---
 
-## 6. データベース設計（Supabase / PostgreSQL）
+## 6. データベース・ストレージ設計（Supabase / PostgreSQL + Cloudflare R2）
 
 ```sql
--- 1. 記事テーブル（Blog / Diary / Works 共通）
+-- 1. カテゴリテーブル（Blog / Diary 用）
+create table categories (
+  id uuid primary key default gen_random_uuid(),
+  type text not null check (type in ('blog', 'diary')),
+  name text not null,
+  slug text not null unique
+);
+
+-- 2. 記事テーブル（Blog / Diary / Works 共通）
 create table posts (
   id uuid primary key default gen_random_uuid(),
   type text not null check (type in ('blog', 'diary', 'work')),
@@ -164,20 +174,12 @@ create table posts (
   cover_image_url text,
   category_id uuid references categories(id) on delete set null,
   status text not null default 'draft' check (status in ('draft', 'published')),
-  likes_count integer not null default 0,
+  likes_count integer not null default 0 check (likes_count >= 0),
   demo_url text,       -- Works用
   repo_url text,       -- Works用
   published_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
-);
-
--- 2. カテゴリテーブル（Blog / Diary 用）
-create table categories (
-  id uuid primary key default gen_random_uuid(),
-  type text not null check (type in ('blog', 'diary')),
-  name text not null,
-  slug text not null unique
 );
 
 -- 3. タグ・技術スタックテーブル（主に Works 用）
@@ -197,7 +199,7 @@ create table post_tags (
 create table anime_girls (
   id uuid primary key default gen_random_uuid(),
   season_year integer not null,        -- 例: 2026
-  season_cour text not null,           -- 'winter' | 'spring' | 'summer' | 'autumn'
+  season_cour text not null check (season_cour in ('winter', 'spring', 'summer', 'autumn')),
   character_name text not null,
   anime_title text not null,
   image_url text not null,
@@ -225,7 +227,30 @@ create table pages (
   content_md text not null default '',
   updated_at timestamptz not null default now()
 );
+
+-- 7. GitHub 管理者許可テーブル（RLS 用・クライアント非公開）
+create table admin_users (
+  github_user_id text primary key,
+  note text,
+  created_at timestamptz not null default now()
+);
 ```
+
+### 認証・RLS（Row Level Security）と RPC 設計方針
+* **Supabase Auth 運用（GitHub OAuth 専用）**:
+  * CMS ログイン方法は **GitHub OAuth のみ** とし、Email ログイン画面は提供しない。
+  * 初回ログイン後、Supabase ダッシュボード側で新規登録（Allow new users to sign up）を無効化する運用に加え、**DB 層（`admin_users` テーブル）とアプリ層（`CMS_ADMIN_GITHUB_ID` / `CMS_ADMIN_EMAIL` 環境変数）の双方**で単一管理者のみを許可する多層防御を採用する。
+* **RLS ポリシー**:
+  * 全テーブル（`admin_users` 含む）で RLS を有効化する。
+  * `admin_users` にはクライアント向けポリシーを一切付与せず、改ざん不可な `auth.identities`（`provider = 'github'` かつ `provider_id`）を検証する `SECURITY DEFINER` 関数 `public.is_admin()` からのみ参照する。
+  * 未認証（`anon`）には公開データの `SELECT` のみ許可する（`posts` は `status = 'published'`、`post_tags` は対応する投稿が公開済みの行のみ、`categories` / `tags` / `anime_girls` / `gadgets` / `pages` は全行 `SELECT` 可）。
+  * 認証済み管理者（`authenticated` かつ `public.is_admin()` が `true`）のみ全コンテンツテーブルの `SELECT` / `INSERT` / `UPDATE` / `DELETE` を許可する。
+* **いいね用 RPC 関数 (`toggle_post_like`)**:
+  * `SECURITY DEFINER` + `set search_path = public` で実装し、`delta` は `1` または `-1` のみ許可する。
+  * `status = 'published'` の投稿のみ更新でき、`greatest(0, likes_count + delta)` で 0 未満にならないよう保証したうえで更新後の `likes_count` を返す。
+* **Cloudflare R2 連携方針**:
+  * 既に設定済みの R2 バケットおよびカスタムドメインを使用し、DB に独立した `media` テーブルは持たず、CMS の API Route から `@aws-sdk/client-s3`（S3 互換 API）でバケット内の画像一覧取得（`ListObjectsV2`）・アップロード（`PutObject`）・削除（`DeleteObject`）を直接実行する。
+  * 各テーブルの画像URLカラム（`cover_image_url`, `image_url`）や記事本文Markdown内の画像リンクにはカスタムドメインベースの公開URL（例: `https://<custom-domain>/<key>`）を保存する。
 
 ---
 
@@ -233,13 +258,17 @@ create table pages (
 
 ### ディレクトリ構成
 ```text
-my-blog-monorepo/
+hcbnet/
 ├── apps/
 │   ├── website/              # Astro (SSG公開ブログサイト / 独自UIコンポーネントライブラリ)
 │   └── cms/                  # Next.js (Arc UI / next-themes採用 管理画面CMS)
 ├── packages/
 │   ├── markdown/             # unified変換パイプライン・独自記法・Shiki・共通CSS
-│   └── types/                # Supabase DB型定義・共通インターフェース
+│   └── types/                # Supabase DB型定義・Cloudflare R2型定義・共通インターフェース
+├── supabase/
+│   ├── migrations/           # PostgreSQL スキーマ・RLS・いいね用RPC・管理者許可 SQL
+│   ├── seed.sql              # 初期固定ページ等のシードデータ
+│   └── README.md             # Supabase SQL Editor・GitHub OAuth・R2 環境変数セットアップ手順
 ├── turbo.json
 └── pnpm-workspace.yaml
 ```
@@ -247,7 +276,7 @@ my-blog-monorepo/
 ### デプロイ・運用フロー
 1. **プロジェクト分離デプロイ**:
    * `apps/website` → Cloudflare Pages または Vercel（静的サイトとしてエッジ配信）
-   * `apps/cms` → Vercel（Next.js App Router + Supabase Auth 保護）
+   * `apps/cms` → Vercel（Next.js App Router + GitHub OAuth / Supabase Auth 保護）
 2. **ビルド最適化**: `npx turbo-ignore` を設定し、コード変更時は影響のあるアプリのみを再ビルドする。
 3. **コンテンツ更新時の自動反映**: CMSで記事やギャラリーの保存・公開を実行した際、Next.jsのServer Action / API Routeからブログ側ホスティングの **Deploy Hook URL** を叩き、Astroの静的HTML再生成をトリガーする。
 
@@ -258,12 +287,12 @@ my-blog-monorepo/
 * **Phase 1: 基盤構築 & 共通パッケージ開発**
   * Turborepo + pnpm workspaces の初期化（`apps/website`, `apps/cms`, `packages/markdown`, `packages/types`）。
   * Tailwind CSS・ダークモード基盤・Reicon の導入、`packages/markdown`（全14種のブロック・インライン要素変換パイプライン）の実装。
-* **Phase 2: Supabase セットアップ**
-  * テーブル作成、RLS（Row Level Security）ポリシー設定、いいね用RPC関数、画像Storageバケットの作成。
+* **Phase 2: Supabase & Cloudflare R2 基盤セットアップ**
+  * テーブル作成、GitHub 管理者許可リスト付き RLS ポリシー設定、いいね用RPC関数（`toggle_post_like`）、Cloudflare R2 連携基盤（S3互換APIクライアント・型定義・環境変数テンプレート）の整備。
 * **Phase 3: CMS Webアプリ（`apps/cms`）の開発**
-  * Supabase Auth 認証、`next-themes` によるテーマ切替、**Arc UI** を用いたサイドバーレイアウト・各種UI部品の構築。
+  * Supabase Auth（GitHub OAuth 専用 + 単一管理者ガード）、`next-themes` によるテーマ切替、**Arc UI** を用いたサイドバーレイアウト・各種UI部品の構築。
   * Tiptap 3 + `@tiptap/markdown` リッチエディタ（カスタムブロック挿入・OGP取得プレビュー・ライブプレビュー）の実装。
-  * Blog / Diary / Works / Girls / Gadgets / About の全CRUD画面とコンポーネント群、および Deploy Hook 連携の実装。
+  * Blog / Diary / Works / Girls / Gadgets / About / Media（Cloudflare R2 直接管理）の全CRUD画面とコンポーネント群、および Deploy Hook 連携の実装。
 * **Phase 4: 公開ブログサイト（`apps/website`）の開発**
   * 全7ページの静的ルーティング構築とコンポーネント分割実装、**独自UIコンポーネントライブラリ** によるボタン・ポップオーバー・ドロップダウン・モーダル・テーマ切替UIの実装。
   * SEOメタタグ・OGP・サイトマップ・RSS生成、ホバー脚注スクリプト、いいねボタン、Spotifyウィジェットの実装。

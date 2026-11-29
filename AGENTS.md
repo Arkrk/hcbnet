@@ -11,8 +11,14 @@
 - **UIライブラリ**:
   - `apps/website` では `apps/website/src/components/ui/` 配下に構築する **独自UIコンポーネントライブラリ**（Tailwind CSS と `apps/website/src/styles/globals.css` の統一トークンを使用）を使用してください。
   - `apps/cms` では **Arc UI**（`https://uiarc.dev`）を使用してください。
-- **アイコンセット**: 両アプリ共通の基本アイコンセットとして **Reicon**（`https://reicon.dev`）を使用してください。
+- **アイコンセット**: 両アプリ共通の基本アイコンセットとして **Reicon**（`reicon-react` / `reicon-astro`、`https://reicon.dev`）を使用してください（Arc UI 導入コンポーネント内部が依存する場合を除き、CMS 新規 UI にも Reicon を優先使用します）。
 - **ダークモード**: 両アプリともに「ライト / ダーク / システム」の3状態テーマ切替に対応させてください。`apps/cms` では **`next-themes`** を使用します。
+
+## Arc UI スキル・実装ルール（`apps/cms` 対象）
+- **スキルの必須確認**: `apps/cms` で React UI コンポーネントや管理画面ページを新規作成・修正する際は、必ず事前に `arc` スキル（`.agents/skills/arc/SKILL.md` および必要に応じて `components.md` / `composition.md` / `design.md` / `checklist.md`）を参照してください（オリジナル参照先: `apps/cms/.claude/skills/arc/`）。
+- **導入と参照方法**: UI 部品を自作する前に `components.md` または `https://uiarc.dev/llms.txt`・`https://uiarc.dev/components/<id>/markdown` で既存の Arc コンポーネント／ブロックを確認し、`apps/cms` ディレクトリで `pnpm dlx shadcn@latest add @uiarc/<id>` を実行して導入してください。
+- **合成とトークン**: 導入した Arc コンポーネントの内部ソースはフォーク・上書き再スタイリングせず、ドキュメント化された props と `foundation.css` のセマンティックトークン（`--background`, `--surface`, `--surface-muted`, `--foreground`, `--text-secondary`, `--text-muted`, `--border`, `--accent`, `--success`, `--warning`, `--danger`, `--radius-*`, `--text-*`, `--space-*`）および `@/components/arc/lib/motion-tokens` を用いて構成してください。
+- **レイアウト・品質原則**: 1画面につき1つのページコンテナ、`h1` と primary ボタンは原則1つ、フォントウェイトは 400 / 500 を基準とし、アイブロウラベル・全大文字化・エムダッシュ・未定義のフォーカスリング追加を避け、loading（`skeleton`）／empty（`empty-state`）／error（インライン `alert`）／in-place success の各状態および `390px`〜`1440px`・ダークモードを考慮してください。実装完了時は `.agents/skills/arc/checklist.md` に沿って確認してください。
 
 ## Modern Web Guidance とブラウザサポート方針
 - **スキルの必須確認**: HTML・CSS・クライアントサイドJavaScript（UIコンポーネント、ポップオーバー、脚注、アニメーション、テーマ切替、Core Web Vitals 最適化など）を新規作成・修正する際は、コードを書く前に必ず `modern-web-guidance` スキルを参照してください（`pnpx modern-web-guidance@latest search "<英語の短い検索クエリ>"` および `pnpx modern-web-guidance@latest retrieve "<id>"` を実行）。

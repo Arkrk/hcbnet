@@ -15,6 +15,17 @@ function isAuthRoute(pathname: string): boolean {
 }
 
 /**
+ * API ルートかどうかを判定する。
+ * API ルートは未認証時に HTML リダイレクトではなく JSON 401 を返す。
+ *
+ * @param pathname リクエストのパス名
+ * @returns `/api/` 配下であれば `true`
+ */
+function isApiRoute(pathname: string): boolean {
+  return pathname.startsWith('/api/');
+}
+
+/**
  * Supabase Cookie を維持したままリダイレクトレスポンスを構築する。
  *
  * @param target リダイレクト先 URL
@@ -33,6 +44,28 @@ function createRedirectWithCookies(
 }
 
 /**
+ * Supabase Cookie を維持したまま未認証エラー用 JSON レスポンスを構築する。
+ *
+ * @param message エラーメッセージ
+ * @param status HTTP ステータスコード
+ * @param sourceResponse Cookie を含む元のレスポンス
+ * @returns JSON エラーレスポンス
+ */
+function createJsonErrorWithCookies(
+  message: string,
+  status: number,
+  sourceResponse?: NextResponse,
+): NextResponse {
+  const jsonResponse = NextResponse.json({ error: message }, { status });
+  if (sourceResponse) {
+    for (const cookie of sourceResponse.cookies.getAll()) {
+      jsonResponse.cookies.set(cookie);
+    }
+  }
+  return jsonResponse;
+}
+
+/**
  * Next.js 16 Proxy による CMS 全体のセッション更新および GitHub OAuth 認証ガード。
  *
  * @param request 受信した NextRequest
@@ -44,6 +77,9 @@ export async function proxy(request: NextRequest) {
   if (!hasSupabasePublicConfig()) {
     if (isAuthRoute(pathname)) {
       return NextResponse.next();
+    }
+    if (isApiRoute(pathname)) {
+      return createJsonErrorWithCookies('認証設定が完了していません。', 503);
     }
     return NextResponse.redirect(new URL('/login', request.url));
   }
@@ -91,6 +127,9 @@ export async function proxy(request: NextRequest) {
   }
 
   if (!user) {
+    if (isApiRoute(pathname)) {
+      return createJsonErrorWithCookies('認証が必要です。', 401, response);
+    }
     const loginUrl = new URL('/login', request.url);
     const nextPath = `${pathname}${search}`;
     if (nextPath && nextPath !== '/') {
@@ -101,6 +140,9 @@ export async function proxy(request: NextRequest) {
 
   if (!isAllowedAdminUser(user)) {
     await supabase.auth.signOut();
+    if (isApiRoute(pathname)) {
+      return createJsonErrorWithCookies('アクセス権限がありません。', 403, response);
+    }
     const unauthorizedUrl = new URL('/login', request.url);
     unauthorizedUrl.searchParams.set('error', 'unauthorized');
     return createRedirectWithCookies(unauthorizedUrl, response);

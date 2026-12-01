@@ -315,6 +315,7 @@
   border: 1px solid color-mix(in oklab, var(--callout-color) 32%, var(--md-border));
   background-color: var(--md-surface);
   background-color: color-mix(in oklab, var(--callout-color) 8%, transparent);
+  border-radius: 0.75rem;
 }
 
 .md-content .md-callout-note {
@@ -362,6 +363,7 @@
   gap: 1rem;
   margin: 1.5em 0;
   border: 1px solid var(--md-border);
+  border-radius: 0.75rem;
   background-color: var(--md-bg);
   text-decoration: none;
   color: inherit;

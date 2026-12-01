@@ -8,6 +8,328 @@
     background-color: var(--background);
     color: var(--foreground);
     font-family: var(--font-body, system-ui, -apple-system, sans-serif);
+    font-size: var(--text-base);
+    line-height: var(--leading-body);
+    letter-spacing: var(--tracking-body);
     -webkit-font-smoothing: antialiased;
   }
+}
+
+/* 数値桁揃えユーティリティ */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Arc UI RichTextEditor 準拠の Tiptap 3 ライティングサーフェス */
+.cms-tiptap-editor .ProseMirror {
+  min-height: 360px;
+  padding: var(--space-5);
+  color: var(--foreground);
+  font-family: var(--font-body);
+  font-size: var(--text-base);
+  letter-spacing: var(--tracking-body);
+  line-height: 1.65;
+  overflow-wrap: break-word;
+  word-break: break-word;
+  caret-color: var(--accent);
+}
+
+.cms-tiptap-editor .ProseMirror::selection,
+.cms-tiptap-editor .ProseMirror *::selection {
+  background: color-mix(in oklab, var(--accent) 22%, transparent);
+}
+
+/* 空ドキュメントおよび入力中空行のブロック挿入ヒント */
+.cms-tiptap-editor .ProseMirror p.is-editor-empty:first-child::before,
+.cms-tiptap-editor .ProseMirror p.is-empty::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+.cms-tiptap-editor .ProseMirror > * {
+  margin: 0;
+}
+
+.cms-tiptap-editor .ProseMirror > * + * {
+  margin-top: 0.65em;
+}
+
+.cms-tiptap-editor .ProseMirror h2,
+.cms-tiptap-editor .ProseMirror h3,
+.cms-tiptap-editor .ProseMirror h4,
+.cms-tiptap-editor .ProseMirror h5 {
+  font-family: var(--font-display);
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+
+.cms-tiptap-editor .ProseMirror h2 {
+  font-size: var(--text-2xl);
+}
+
+.cms-tiptap-editor .ProseMirror h3 {
+  font-size: var(--text-xl);
+}
+
+.cms-tiptap-editor .ProseMirror h4,
+.cms-tiptap-editor .ProseMirror h5 {
+  font-size: var(--text-lg);
+}
+
+.cms-tiptap-editor .ProseMirror > :is(h2, h3, h4, h5) {
+  margin-top: 1.25em;
+}
+
+.cms-tiptap-editor .ProseMirror > :is(h2, h3, h4, h5):first-child {
+  margin-top: 0;
+}
+
+.cms-tiptap-editor .ProseMirror > :is(h2, h3, h4, h5) + * {
+  margin-top: 0.45em;
+}
+
+.cms-tiptap-editor .ProseMirror s {
+  color: var(--text-secondary);
+  text-decoration-thickness: 1px;
+}
+
+.cms-tiptap-editor .ProseMirror ul,
+.cms-tiptap-editor .ProseMirror ol {
+  margin-block: 0;
+  padding-left: 1.45em;
+}
+
+.cms-tiptap-editor .ProseMirror ul {
+  list-style-type: disc;
+}
+
+.cms-tiptap-editor .ProseMirror ul ul {
+  list-style-type: circle;
+}
+
+.cms-tiptap-editor .ProseMirror ol {
+  list-style-type: decimal;
+}
+
+.cms-tiptap-editor .ProseMirror li {
+  padding-left: 0.2em;
+}
+
+.cms-tiptap-editor .ProseMirror li + li {
+  margin-top: 0.2em;
+}
+
+.cms-tiptap-editor .ProseMirror li > :is(ul, ol) {
+  margin-top: 0.2em;
+}
+
+.cms-tiptap-editor .ProseMirror li::marker {
+  color: var(--text-muted);
+}
+
+.cms-tiptap-editor .ProseMirror ol > li::marker {
+  font-variant-numeric: tabular-nums;
+}
+
+.cms-tiptap-editor .ProseMirror blockquote {
+  padding-left: 14px;
+  border-left: 2px solid var(--border-strong);
+  color: var(--text-secondary);
+}
+
+.cms-tiptap-editor .ProseMirror pre {
+  padding: 12px 14px;
+  overflow-x: auto;
+  border: 1px solid var(--border-subtle);
+  border-radius: 14px;
+  background: var(--surface-muted);
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-size: var(--text-sm);
+  line-height: 1.6;
+  tab-size: 2;
+}
+
+.cms-tiptap-editor .ProseMirror code {
+  padding: 0.12em 0.38em;
+  border-radius: 6px;
+  background: var(--surface-muted);
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-size: 0.86em;
+}
+
+.cms-tiptap-editor .ProseMirror pre code {
+  padding: 0;
+  background: transparent;
+  font-size: inherit;
+}
+
+.cms-tiptap-editor .ProseMirror a {
+  color: var(--accent-strong);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in oklab, var(--accent) 45%, transparent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  cursor: text;
+}
+
+.cms-tiptap-editor .ProseMirror hr {
+  height: 1px;
+  margin-block: 1.1em;
+  border: 0;
+  background: var(--border);
+}
+
+.cms-tiptap-editor .ProseMirror img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 1rem 0;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border);
+}
+
+/* Notion 風テーブルスタイル（右端・下端の追加ハンドル用に余白を確保） */
+.cms-tiptap-editor .ProseMirror table {
+  width: calc(100% - 24px);
+  margin: 1rem 24px 2rem 0;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: var(--text-sm);
+}
+
+.cms-tiptap-editor .ProseMirror th,
+.cms-tiptap-editor .ProseMirror td {
+  position: relative;
+  min-width: 72px;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.cms-tiptap-editor .ProseMirror th {
+  background: var(--surface-muted);
+  color: var(--foreground);
+  font-weight: 500;
+}
+
+.cms-tiptap-editor .ProseMirror th p,
+.cms-tiptap-editor .ProseMirror td p {
+  margin: 0;
+}
+
+.cms-tiptap-editor .ProseMirror .selectedCell::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--accent-subtle);
+  pointer-events: none;
+}
+
+/* Tiptap カスタムノード表示スタイル */
+.cms-tiptap-editor .ProseMirror [data-callout] {
+  margin: 1rem 0;
+  padding: 0.875rem 1rem;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border);
+  border-left-width: 3px;
+  background: var(--surface-muted);
+}
+
+.cms-tiptap-editor .ProseMirror [data-callout="note"] {
+  border-left-color: var(--info);
+}
+
+.cms-tiptap-editor .ProseMirror [data-callout="important"] {
+  border-left-color: var(--accent);
+}
+
+.cms-tiptap-editor .ProseMirror [data-callout="warning"] {
+  border-left-color: var(--warning);
+}
+
+.cms-tiptap-editor .ProseMirror [data-callout]::before {
+  display: block;
+  margin-bottom: 0.375rem;
+  content: attr(data-callout-label);
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  font-weight: 500;
+}
+
+.cms-tiptap-editor .ProseMirror [data-block-spoiler] {
+  margin: 1rem 0;
+  padding: 0.875rem 1rem;
+  border-radius: var(--radius-control);
+  border: 1px dashed var(--border-strong);
+  background: var(--surface-muted);
+}
+
+.cms-tiptap-editor .ProseMirror [data-block-spoiler]::before {
+  display: block;
+  margin-bottom: 0.375rem;
+  content: "スポイラー: " attr(data-spoiler-title);
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  font-weight: 500;
+}
+
+.cms-tiptap-editor .ProseMirror [data-inline-spoiler] {
+  padding: 0.08rem 0.35rem;
+  border-radius: 6px;
+  border: 1px dashed var(--border-strong);
+  background: var(--surface-muted);
+  color: var(--text-secondary);
+}
+
+/* GFM 脚注参照・脚注定義スタイル */
+.cms-tiptap-editor .ProseMirror sup[data-footnote-ref] {
+  display: inline-block;
+  margin: 0 0.125rem;
+  padding: 0 0.3rem;
+  border-radius: 6px;
+  background: var(--accent-subtle);
+  color: var(--accent);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  line-height: 1.4;
+  vertical-align: super;
+  cursor: default;
+}
+
+.cms-tiptap-editor .ProseMirror div[data-footnote-def] {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  margin: 0.5rem 0;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border);
+  background: var(--surface-muted);
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+.cms-tiptap-editor .ProseMirror div[data-footnote-def]::before {
+  content: attr(data-footnote-label);
+  flex-shrink: 0;
+  color: var(--accent);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: var(--text-xs);
+  font-weight: 500;
+}
+
+.cms-tiptap-editor .ProseMirror [data-youtube-embed],
+.cms-tiptap-editor .ProseMirror [data-link-card] {
+  margin: 1rem 0;
+  padding: 0.75rem 1rem;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border);
+  background: var(--surface-muted);
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
 }

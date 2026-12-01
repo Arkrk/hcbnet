@@ -1,4 +1,5 @@
-import { AlertCircle, ShieldLock } from 'reicon-react';
+import { ShieldLock } from 'reicon-react';
+import { Alert } from '@/components/arc/alert/alert';
 import { GitHubLoginButton } from '@/components/auth/GitHubLoginButton';
 import { ThemeSwitcher } from '@/components/layout/ThemeSwitcher';
 import {
@@ -57,40 +58,43 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
         <ThemeSwitcher />
       </div>
 
-      <section className="w-full max-w-md space-y-6 rounded-3xl border border-(--border) bg-(--surface) p-8 shadow-(--shadow-raised)">
-        <div className="space-y-3 text-center">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-(--border) bg-(--surface-muted) text-(--foreground)">
-            <ShieldLock size={22} />
+      <section className="w-full max-w-md space-y-6 rounded-[var(--radius-surface)] border border-(--border) bg-(--surface) p-8">
+        <div className="space-y-2 text-center">
+          <div className="inline-flex items-center justify-center gap-2 text-(--foreground)">
+            <ShieldLock size={20} aria-hidden="true" />
+            <h1
+              style={{
+                fontFamily: 'var(--font-display)',
+                fontSize: 'var(--text-2xl)',
+                fontWeight: 500,
+                letterSpacing: 'var(--tracking-display)',
+              }}
+            >
+              hcbnet CMS
+            </h1>
           </div>
-          <div className="space-y-1">
-            <h1 className="text-xl font-semibold tracking-tight">hcbnet CMS</h1>
-            <p className="text-sm text-(--text-secondary)">
-              許可された GitHub アカウントでのみログインできます
-            </p>
-          </div>
+          <p
+            className="text-(--text-secondary)"
+            style={{ fontSize: 'var(--text-sm)' }}
+          >
+            許可された GitHub アカウントでのみログインできます
+          </p>
         </div>
 
         {errorMessage ? (
-          <div
-            role="alert"
-            className="flex items-start gap-2.5 rounded-2xl border border-(--danger)/30 bg-(--danger)/10 p-4 text-sm text-(--danger)"
-          >
-            <AlertCircle size={18} className="mt-0.5 shrink-0" />
-            <span>{errorMessage}</span>
-          </div>
+          <Alert tone="danger" title="ログインできませんでした">
+            {errorMessage}
+          </Alert>
         ) : null}
 
         {!isConfigured ? (
-          <div className="space-y-1.5 rounded-2xl border border-(--warning)/35 bg-(--warning)/10 p-4 text-xs leading-relaxed text-(--warning)">
-            <p className="font-semibold">環境変数の設定が必要です</p>
-            <p>
-              <code>apps/cms/.env.local</code> に{' '}
-              {!hasSupabase
-                ? 'NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY'
-                : 'CMS_ADMIN_GITHUB_ID（または CMS_ADMIN_EMAIL）'}{' '}
-              を設定して開発サーバーを再起動してください。
-            </p>
-          </div>
+          <Alert tone="warning" title="環境変数の設定が必要です">
+            <code>apps/cms/.env.local</code> に{' '}
+            {!hasSupabase
+              ? 'NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY'
+              : 'CMS_ADMIN_GITHUB_ID（または CMS_ADMIN_EMAIL）'}{' '}
+            を設定して開発サーバーを再起動してください。
+          </Alert>
         ) : null}
 
         <GitHubLoginButton nextPath={nextPath} disabled={!isConfigured} />

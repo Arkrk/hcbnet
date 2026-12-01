@@ -37,7 +37,7 @@ export function ThemeSwitcher() {
     <div
       role="group"
       aria-label="カラーテーマ切替"
-      className="inline-flex items-center gap-1 rounded-xl border border-(--border) bg-(--surface-muted) p-1"
+      className="inline-flex items-center gap-1 rounded-[var(--radius-control)] border border-(--border) bg-(--surface-muted) p-1"
     >
       {OPTIONS.map((option) => {
         const Icon =
@@ -53,11 +53,12 @@ export function ThemeSwitcher() {
             key={option.value}
             type="button"
             size="sm"
-            variant={active ? 'primary' : 'ghost'}
+            variant={active ? 'secondary' : 'ghost'}
+            aria-label={`${option.label}テーマ`}
             aria-pressed={active}
             onClick={() => setTheme(option.value)}
           >
-            <Icon size={15} />
+            <Icon size={15} aria-hidden="true" />
           </Button>
         );
       })}

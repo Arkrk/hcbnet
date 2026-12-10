@@ -3,9 +3,20 @@
 
 @custom-variant dark (&:where(.dark, .dark *, [data-theme="dark"], [data-theme="dark"] *));
 
+/* サイドバーとページ背景の反転用セマンティックシェル変数 */
+:root {
+  --cms-sidebar-bg: var(--surface-muted);
+  --cms-page-bg: var(--surface);
+}
+
+:root[data-theme="dark"] {
+  --cms-sidebar-bg: var(--background);
+  --cms-page-bg: var(--surface);
+}
+
 @layer base {
   body {
-    background-color: var(--background);
+    background-color: var(--cms-sidebar-bg);
     color: var(--foreground);
     font-family: var(--font-body, system-ui, -apple-system, sans-serif);
     font-size: var(--text-base);
@@ -18,6 +29,15 @@
 /* 数値桁揃えユーティリティ */
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+/* モバイル用フローティング横スクロールツールバーのスクロールバー非表示 */
+.cms-mobile-floating-toolbar {
+  scrollbar-width: none;
+}
+
+.cms-mobile-floating-toolbar::-webkit-scrollbar {
+  display: none;
 }
 
 /* Arc UI RichTextEditor 準拠の Tiptap 3 ライティングサーフェス */
@@ -34,6 +54,16 @@
   caret-color: var(--accent);
 }
 
+/* 全面ドキュメントモードではタイトル入力と左端を揃える */
+.cms-tiptap-editor[data-variant="document"] .ProseMirror {
+  min-height: 420px;
+  padding: 0;
+}
+
+.cms-tiptap-editor[data-mobile="true"] .ProseMirror {
+  padding-bottom: 5.5rem;
+}
+
 .cms-tiptap-editor .ProseMirror::selection,
 .cms-tiptap-editor .ProseMirror *::selection {
   background: color-mix(in oklab, var(--accent) 22%, transparent);
@@ -47,6 +77,15 @@
   height: 0;
   color: var(--text-muted);
   pointer-events: none;
+}
+
+/* モバイル環境ではスラッシュコマンド無効のため汎用プレースホルダーへ切替 */
+.cms-tiptap-editor[data-mobile="true"] .ProseMirror p.is-editor-empty:first-child::before {
+  content: "本文を入力…";
+}
+
+.cms-tiptap-editor[data-mobile="true"] .ProseMirror p.is-empty:not(:first-child)::before {
+  content: "";
 }
 
 .cms-tiptap-editor .ProseMirror > * {
@@ -99,8 +138,20 @@
 
 .cms-tiptap-editor .ProseMirror ul,
 .cms-tiptap-editor .ProseMirror ol {
-  margin-block: 0;
   padding-left: 1.45em;
+}
+
+/* 箇条書き・番号付きリストと直前／直後ブロックの余白を確保 */
+.cms-tiptap-editor .ProseMirror > * + :is(ul, ol) {
+  margin-top: 0.9em;
+}
+
+.cms-tiptap-editor .ProseMirror > :is(h2, h3, h4, h5) + :is(ul, ol) {
+  margin-top: 0.65em;
+}
+
+.cms-tiptap-editor .ProseMirror > :is(ul, ol) + :not(h2, h3, h4, h5) {
+  margin-top: 0.85em;
 }
 
 .cms-tiptap-editor .ProseMirror ul {
@@ -124,7 +175,7 @@
 }
 
 .cms-tiptap-editor .ProseMirror li > :is(ul, ol) {
-  margin-top: 0.2em;
+  margin-top: 0.3em;
 }
 
 .cms-tiptap-editor .ProseMirror li::marker {
@@ -139,6 +190,14 @@
   padding-left: 14px;
   border-left: 2px solid var(--border-strong);
   color: var(--text-secondary);
+}
+
+.cms-tiptap-editor .ProseMirror blockquote > * + * {
+  margin-top: 0.55em;
+}
+
+.cms-tiptap-editor .ProseMirror blockquote > * + :is(ul, ol) {
+  margin-top: 0.8em;
 }
 
 .cms-tiptap-editor .ProseMirror pre {

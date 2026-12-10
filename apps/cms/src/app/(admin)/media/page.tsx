@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 import type { MediaListResult } from '@hcbnet/types';
 import { MediaManager } from '@/components/features/media/MediaManager';
-import { PageHeader } from '@/components/layout/PageHeader';
 import { listR2Objects } from '@/lib/r2/client';
 
 export const metadata: Metadata = {
@@ -27,13 +26,5 @@ export default async function MediaPage() {
         : 'Cloudflare R2 から画像一覧を取得できませんでした。';
   }
 
-  return (
-    <>
-      <PageHeader
-        title="Media"
-        description="Cloudflare R2 バケットの画像を直接アップロード・一覧管理し、カスタムドメイン URL をコピーできます。"
-      />
-      <MediaManager initialData={initialData} initialError={initialError} />
-    </>
-  );
+  return <MediaManager initialData={initialData} initialError={initialError} />;
 }

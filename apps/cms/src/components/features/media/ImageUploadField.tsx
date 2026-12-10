@@ -63,7 +63,7 @@ export function ImageUploadField({
             <Button
               type="button"
               variant="ghost"
-              size="md"
+              size="icon-md"
               aria-label="画像をクリア"
               onClick={() => onChange('')}
             >

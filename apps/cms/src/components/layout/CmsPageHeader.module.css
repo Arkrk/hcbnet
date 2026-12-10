@@ -1,0 +1,170 @@
+/* 全管理ページ共通のトップヘッダーバー（記事エディタヘッダーと同一の高さ・余白・境界） */
+
+.pageFrame {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  flex-direction: column;
+  background: var(--cms-page-bg, var(--surface));
+  color: var(--foreground);
+}
+
+.topBar {
+  flex: none;
+  z-index: 30;
+  border-bottom: 1px solid var(--border);
+  background: var(--cms-page-bg, var(--surface));
+}
+
+.bar {
+  display: flex;
+  min-height: 52px;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) max(var(--space-3), env(safe-area-inset-right, 0px))
+    var(--space-2) max(var(--space-3), env(safe-area-inset-left, 0px));
+}
+
+@media (min-width: 768px) {
+  .bar {
+    padding-inline: var(--space-4);
+  }
+}
+
+.left {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.title {
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--foreground);
+  font-family: var(--font-display);
+  font-size: var(--text-base);
+  font-weight: 500;
+  letter-spacing: var(--tracking-body);
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.right {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+/* モバイル幅のみで表示するハンバーガーボタン */
+.mobileMenuBtn {
+  display: inline-flex;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+}
+
+.mobileMenuBtn:active {
+  background: color-mix(in oklab, var(--foreground) 10%, transparent);
+  color: var(--foreground);
+}
+
+@media (min-width: 1024px) {
+  .mobileMenuBtn {
+    display: none;
+  }
+}
+
+/* モバイルではアイコンのみ表示とし、768px 以上でテキストラベルを表示する */
+.actionLabel {
+  display: none;
+}
+
+@media (min-width: 768px) {
+  .actionLabel {
+    display: inline;
+  }
+}
+
+/* モバイル時はアイコンのみになるため正方形（icon-sm 相当）に揃える */
+@media (max-width: 767px) {
+  .bar .responsiveIconButton {
+    width: var(--control-height-sm);
+    min-width: var(--control-height-sm);
+    height: var(--control-height-sm);
+    min-height: var(--control-height-sm);
+    flex-shrink: 0;
+    padding: 0;
+  }
+}
+
+@media (max-width: 767px) and (pointer: coarse) {
+  .bar .responsiveIconButton::after {
+    inset: min(0px, calc((44px - var(--control-height-sm)) / -2));
+  }
+}
+
+/* 通常ページのスクロール本文領域 */
+.pageScroll {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: clip;
+  padding: 20px 16px 40px;
+}
+
+@media (min-width: 640px) {
+  .pageScroll {
+    padding: 24px 32px 48px;
+  }
+}
+
+.pageContainer {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  width: 100%;
+  max-width: 1120px;
+  margin-inline: auto;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .mobileMenuBtn:hover {
+    background: color-mix(in oklab, var(--foreground) 6%, transparent);
+    color: var(--foreground);
+  }
+}
+
+@media (pointer: coarse) {
+  .mobileMenuBtn {
+    width: 44px;
+    height: 44px;
+    margin-left: -6px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mobileMenuBtn {
+    transition: none;
+  }
+}

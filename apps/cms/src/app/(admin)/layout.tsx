@@ -14,6 +14,15 @@ export const dynamic = 'force-dynamic';
 export default async function AdminLayout({ children }: { children: ReactNode }) {
   const user = await requireAdminUser();
   const username = getGitHubUsername(user) ?? user.email ?? 'admin';
+  const email = user.email ?? '';
+  const avatarUrl =
+    typeof user.user_metadata?.avatar_url === 'string'
+      ? user.user_metadata.avatar_url
+      : undefined;
 
-  return <CmsShell username={username}>{children}</CmsShell>;
+  return (
+    <CmsShell username={username} email={email} avatarUrl={avatarUrl}>
+      {children}
+    </CmsShell>
+  );
 }

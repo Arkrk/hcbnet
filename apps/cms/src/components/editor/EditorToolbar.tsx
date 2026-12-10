@@ -1,6 +1,6 @@
 'use client';
 
-import type { MouseEvent } from 'react';
+import type { CSSProperties, MouseEvent } from 'react';
 import type { Editor } from '@tiptap/react';
 import { Strikethrough } from 'lucide-react';
 import {
@@ -38,6 +38,8 @@ export interface EditorToolbarProps {
   onOpenModal: (modal: InsertModalKind) => void;
   /** テキスト選択中にリンクボタンを押した際、フローティングリンク編集を開くハンドラ */
   onOpenSelectionLink?: () => void;
+  /** フローティング表示のアンカー種別（全面エディタではビューポート固定、埋め込みでは sticky） */
+  floating?: 'viewport' | 'sticky';
 }
 
 /**
@@ -50,12 +52,12 @@ function keepSelectionOnMouseDown(event: MouseEvent<HTMLButtonElement>) {
 }
 
 /**
- * Tiptap 3 リッチエディタ上部に配置する Arc UI ベースの書式設定・ブロック挿入ツールバー。
+ * モバイル環境専用のフローティング横スクロール式エディタ書式ツールバー。
  * トグル群には Arc `ToggleGroup`、アクション群および独自ブロックメニューには Arc `ButtonGroup` を使用する。
  * カーソルがテーブルセル内にある間は、テキスト以外のブロック要素挿入コントロールを自動的に無効化する。
  *
  * @param props Tiptap Editor インスタンス・テーブル内フラグ・同期カウンター・各種挿入ハンドラ
- * @returns エディタツールバー JSX 要素
+ * @returns モバイル用フローティングツールバー JSX 要素
  */
 export function EditorToolbar({
   editor,
@@ -63,6 +65,7 @@ export function EditorToolbar({
   editorTick = 0,
   onOpenModal,
   onOpenSelectionLink,
+  floating = 'viewport',
 }: EditorToolbarProps) {
   if (!editor) {
     return null;
@@ -179,250 +182,281 @@ export function EditorToolbar({
     onOpenModal('inlineLink');
   }
 
+  const wrapperClass =
+    floating === 'viewport'
+      ? 'fixed inset-x-0 z-25 flex justify-center pointer-events-none'
+      : 'sticky bottom-2 z-20 mx-2 mb-2 flex justify-center pointer-events-none';
+
+  const wrapperStyle: CSSProperties | undefined =
+    floating === 'viewport'
+      ? {
+          bottom: 'max(0.75rem, env(safe-area-inset-bottom, 0px))',
+          paddingLeft: 'max(0.75rem, env(safe-area-inset-left, 0px))',
+          paddingRight: 'max(0.75rem, env(safe-area-inset-right, 0px))',
+        }
+      : undefined;
+
   return (
-    <div
-      role="toolbar"
-      aria-label="エディタ書式ツールバー"
-      className="flex flex-wrap items-center gap-2 rounded-t-[calc(var(--radius-panel)-1px)] border-b border-(--border) bg-(--surface-muted) px-3 py-2"
-    >
-      {/* Undo / Redo */}
-      <ButtonGroup
-        label="履歴操作"
-        size="sm"
-        items={[
-          {
-            id: 'undo',
-            label: '元に戻す (⌘Z)',
-            icon: <Undo size={15} aria-hidden="true" />,
-            iconOnly: true,
-            disabled: !canUndo,
-            onSelect: () => editor.chain().focus().undo().run(),
-          },
-          {
-            id: 'redo',
-            label: 'やり直す (⌘⇧Z)',
-            icon: <Redo size={15} aria-hidden="true" />,
-            iconOnly: true,
-            disabled: !canRedo,
-            onSelect: () => editor.chain().focus().redo().run(),
-          },
-        ]}
-      />
-
-      <span
-        role="separator"
-        aria-orientation="vertical"
-        className="h-5 w-px bg-(--border)"
-      />
-
-      {/* 見出し（テーブルセル内は無効） */}
-      <ToggleGroup
-        type="multiple"
-        size="sm"
-        label="見出しレベル"
-        disabled={inTable}
-        value={activeHeadings}
-        onValueChange={handleHeadingChange}
-      >
-        <ToggleGroupItem
-          value="h2"
-          label="見出し 2"
-          onMouseDown={keepSelectionOnMouseDown}
-        >
-          H2
-        </ToggleGroupItem>
-        <ToggleGroupItem
-          value="h3"
-          label="見出し 3"
-          onMouseDown={keepSelectionOnMouseDown}
-        >
-          H3
-        </ToggleGroupItem>
-        <ToggleGroupItem
-          value="h4"
-          label="見出し 4"
-          onMouseDown={keepSelectionOnMouseDown}
-        >
-          H4
-        </ToggleGroupItem>
-      </ToggleGroup>
-
-      {/* インライン書式（テーブルセル内でも利用可能） */}
-      <ToggleGroup
-        type="multiple"
-        size="sm"
-        label="インライン書式"
-        value={activeMarks}
-        onValueChange={handleMarksChange}
-      >
-        <ToggleGroupItem
-          value="bold"
-          label="太字 (⌘B)"
-          onMouseDown={keepSelectionOnMouseDown}
-        >
-          <Bold size={15} aria-hidden="true" />
-        </ToggleGroupItem>
-        <ToggleGroupItem
-          value="italic"
-          label="斜体 (⌘I)"
-          onMouseDown={keepSelectionOnMouseDown}
-        >
-          <Italic size={15} aria-hidden="true" />
-        </ToggleGroupItem>
-        <ToggleGroupItem
-          value="strike"
-          label="打ち消し線 (⌘⇧X)"
-          onMouseDown={keepSelectionOnMouseDown}
-        >
-          <Strikethrough size={15} strokeWidth={1.75} aria-hidden="true" />
-        </ToggleGroupItem>
-        <ToggleGroupItem
-          value="code"
-          label="インラインコード (⌘E)"
-          onMouseDown={keepSelectionOnMouseDown}
-        >
-          <Code size={15} aria-hidden="true" />
-        </ToggleGroupItem>
-        <ToggleGroupItem
-          value="inlineSpoiler"
-          label="インラインスポイラー (:spoiler)"
-          onMouseDown={keepSelectionOnMouseDown}
-        >
-          <EyeOff size={15} aria-hidden="true" />
-        </ToggleGroupItem>
-      </ToggleGroup>
-
-      {/* 構造ブロック（テーブルセル内は無効） */}
-      <ToggleGroup
-        type="multiple"
-        size="sm"
-        label="ブロック構造"
-        disabled={inTable}
-        value={activeBlocks}
-        onValueChange={handleBlocksChange}
-      >
-        <ToggleGroupItem
-          value="bulletList"
-          label="箇条書きリスト"
-          onMouseDown={keepSelectionOnMouseDown}
-        >
-          <UnorderedList size={15} aria-hidden="true" />
-        </ToggleGroupItem>
-        <ToggleGroupItem
-          value="orderedList"
-          label="番号付きリスト"
-          onMouseDown={keepSelectionOnMouseDown}
-        >
-          <OrderedList size={15} aria-hidden="true" />
-        </ToggleGroupItem>
-        <ToggleGroupItem
-          value="blockquote"
-          label="引用"
-          onMouseDown={keepSelectionOnMouseDown}
-        >
-          <QuoteUp size={15} aria-hidden="true" />
-        </ToggleGroupItem>
-        <ToggleGroupItem
-          value="codeBlock"
-          label="コードブロック"
-          onMouseDown={keepSelectionOnMouseDown}
-        >
-          <CodeSquare size={15} aria-hidden="true" />
-        </ToggleGroupItem>
-      </ToggleGroup>
-
-      <span
-        role="separator"
-        aria-orientation="vertical"
-        className="h-5 w-px bg-(--border)"
-      />
-
-      {/* クイック挿入（リンク・脚注・表・区切り線） */}
-      <ButtonGroup
-        label="クイック挿入"
-        size="sm"
-        items={[
-          {
-            id: 'inlineLink',
-            label: 'リンクを挿入',
-            icon: <Link2 size={15} aria-hidden="true" />,
-            iconOnly: true,
-            onSelect: handleLinkAction,
-          },
-          {
-            id: 'footnote',
-            label: '脚注を挿入 ([^1])',
-            icon: <DocAdd size={15} aria-hidden="true" />,
-            iconOnly: true,
-            onSelect: () => onOpenModal('footnote'),
-          },
-          {
-            id: 'table',
-            label: '表を挿入',
-            icon: <Grid2 size={15} aria-hidden="true" />,
-            iconOnly: true,
-            disabled: inTable,
-            onSelect: () =>
-              editor
-                .chain()
-                .focus()
-                .insertTable({ rows: 3, cols: 3, withHeaderRow: true })
-                .run(),
-          },
-          {
-            id: 'hr',
-            label: '区切り線を挿入',
-            icon: <Minus size={15} aria-hidden="true" />,
-            iconOnly: true,
-            disabled: inTable,
-            onSelect: () => editor.chain().focus().setHorizontalRule().run(),
-          },
-        ]}
-      />
-
-      {/* メディア・独自ブロック挿入 */}
-      <ButtonGroup
-        label="メディア・独自ブロック挿入"
-        size="sm"
-        disabled={inTable}
-        items={[
-          {
-            id: 'image',
-            label: '画像',
-            icon: <Gallery size={15} aria-hidden="true" />,
-            onSelect: () => onOpenModal('image'),
-          },
-          {
-            id: 'callout',
-            label: 'コールアウト',
-            icon: <AlertCircle size={15} aria-hidden="true" />,
-            onSelect: () => onOpenModal('callout'),
-          },
-        ]}
-        menu={{
-          label: 'その他のブロックを挿入',
-          items: [
-            {
-              id: 'linkCard',
-              label: 'OGP リンクカード',
-              icon: <Globe size={15} aria-hidden="true" />,
-              onSelect: () => onOpenModal('linkCard'),
-            },
-            {
-              id: 'youtube',
-              label: 'YouTube 埋め込み',
-              icon: <Video size={15} aria-hidden="true" />,
-              onSelect: () => onOpenModal('youtube'),
-            },
-            {
-              id: 'blockSpoiler',
-              label: 'スポイラーブロック',
-              icon: <EyeOff size={15} aria-hidden="true" />,
-              onSelect: () => onOpenModal('blockSpoiler'),
-            },
-          ],
+    <div className={wrapperClass} style={wrapperStyle}>
+      <div
+        role="toolbar"
+        aria-label="エディタ書式ツールバー"
+        className="cms-mobile-floating-toolbar pointer-events-auto flex max-w-full flex-nowrap items-center gap-2 overflow-x-auto overscroll-x-contain rounded-[var(--radius-panel)] border border-(--border) bg-(--surface-raised) px-2.5 py-2"
+        style={{
+          boxShadow: 'var(--shadow-floating)',
         }}
-      />
+      >
+        {/* Undo / Redo */}
+        <div className="shrink-0">
+          <ButtonGroup
+            label="履歴操作"
+            size="sm"
+            items={[
+              {
+                id: 'undo',
+                label: '元に戻す',
+                icon: <Undo size={15} aria-hidden="true" />,
+                iconOnly: true,
+                disabled: !canUndo,
+                onSelect: () => editor.chain().focus().undo().run(),
+              },
+              {
+                id: 'redo',
+                label: 'やり直す',
+                icon: <Redo size={15} aria-hidden="true" />,
+                iconOnly: true,
+                disabled: !canRedo,
+                onSelect: () => editor.chain().focus().redo().run(),
+              },
+            ]}
+          />
+        </div>
+
+        <span
+          role="separator"
+          aria-orientation="vertical"
+          className="h-5 w-px shrink-0 bg-(--border)"
+        />
+
+        {/* 見出し（テーブルセル内は無効） */}
+        <div className="shrink-0">
+          <ToggleGroup
+            type="multiple"
+            size="sm"
+            label="見出しレベル"
+            disabled={inTable}
+            value={activeHeadings}
+            onValueChange={handleHeadingChange}
+          >
+            <ToggleGroupItem
+              value="h2"
+              label="見出し 2"
+              onMouseDown={keepSelectionOnMouseDown}
+            >
+              H2
+            </ToggleGroupItem>
+            <ToggleGroupItem
+              value="h3"
+              label="見出し 3"
+              onMouseDown={keepSelectionOnMouseDown}
+            >
+              H3
+            </ToggleGroupItem>
+            <ToggleGroupItem
+              value="h4"
+              label="見出し 4"
+              onMouseDown={keepSelectionOnMouseDown}
+            >
+              H4
+            </ToggleGroupItem>
+          </ToggleGroup>
+        </div>
+
+        {/* インライン書式（テーブルセル内でも利用可能） */}
+        <div className="shrink-0">
+          <ToggleGroup
+            type="multiple"
+            size="sm"
+            label="インライン書式"
+            value={activeMarks}
+            onValueChange={handleMarksChange}
+          >
+            <ToggleGroupItem
+              value="bold"
+              label="太字"
+              onMouseDown={keepSelectionOnMouseDown}
+            >
+              <Bold size={15} aria-hidden="true" />
+            </ToggleGroupItem>
+            <ToggleGroupItem
+              value="italic"
+              label="斜体"
+              onMouseDown={keepSelectionOnMouseDown}
+            >
+              <Italic size={15} aria-hidden="true" />
+            </ToggleGroupItem>
+            <ToggleGroupItem
+              value="strike"
+              label="打ち消し線"
+              onMouseDown={keepSelectionOnMouseDown}
+            >
+              <Strikethrough size={15} strokeWidth={1.75} aria-hidden="true" />
+            </ToggleGroupItem>
+            <ToggleGroupItem
+              value="code"
+              label="インラインコード"
+              onMouseDown={keepSelectionOnMouseDown}
+            >
+              <Code size={15} aria-hidden="true" />
+            </ToggleGroupItem>
+            <ToggleGroupItem
+              value="inlineSpoiler"
+              label="インラインスポイラー (:spoiler)"
+              onMouseDown={keepSelectionOnMouseDown}
+            >
+              <EyeOff size={15} aria-hidden="true" />
+            </ToggleGroupItem>
+          </ToggleGroup>
+        </div>
+
+        {/* 構造ブロック（テーブルセル内は無効） */}
+        <div className="shrink-0">
+          <ToggleGroup
+            type="multiple"
+            size="sm"
+            label="ブロック構造"
+            disabled={inTable}
+            value={activeBlocks}
+            onValueChange={handleBlocksChange}
+          >
+            <ToggleGroupItem
+              value="bulletList"
+              label="箇条書きリスト"
+              onMouseDown={keepSelectionOnMouseDown}
+            >
+              <UnorderedList size={15} aria-hidden="true" />
+            </ToggleGroupItem>
+            <ToggleGroupItem
+              value="orderedList"
+              label="番号付きリスト"
+              onMouseDown={keepSelectionOnMouseDown}
+            >
+              <OrderedList size={15} aria-hidden="true" />
+            </ToggleGroupItem>
+            <ToggleGroupItem
+              value="blockquote"
+              label="引用"
+              onMouseDown={keepSelectionOnMouseDown}
+            >
+              <QuoteUp size={15} aria-hidden="true" />
+            </ToggleGroupItem>
+            <ToggleGroupItem
+              value="codeBlock"
+              label="コードブロック"
+              onMouseDown={keepSelectionOnMouseDown}
+            >
+              <CodeSquare size={15} aria-hidden="true" />
+            </ToggleGroupItem>
+          </ToggleGroup>
+        </div>
+
+        <span
+          role="separator"
+          aria-orientation="vertical"
+          className="h-5 w-px shrink-0 bg-(--border)"
+        />
+
+        {/* クイック挿入（リンク・脚注・表・区切り線） */}
+        <div className="shrink-0">
+          <ButtonGroup
+            label="クイック挿入"
+            size="sm"
+            items={[
+              {
+                id: 'inlineLink',
+                label: 'リンクを挿入',
+                icon: <Link2 size={15} aria-hidden="true" />,
+                iconOnly: true,
+                onSelect: handleLinkAction,
+              },
+              {
+                id: 'footnote',
+                label: '脚注を挿入 ([^1])',
+                icon: <DocAdd size={15} aria-hidden="true" />,
+                iconOnly: true,
+                onSelect: () => onOpenModal('footnote'),
+              },
+              {
+                id: 'table',
+                label: '表を挿入',
+                icon: <Grid2 size={15} aria-hidden="true" />,
+                iconOnly: true,
+                disabled: inTable,
+                onSelect: () =>
+                  editor
+                    .chain()
+                    .focus()
+                    .insertTable({ rows: 3, cols: 3, withHeaderRow: true })
+                    .run(),
+              },
+              {
+                id: 'hr',
+                label: '区切り線を挿入',
+                icon: <Minus size={15} aria-hidden="true" />,
+                iconOnly: true,
+                disabled: inTable,
+                onSelect: () => editor.chain().focus().setHorizontalRule().run(),
+              },
+            ]}
+          />
+        </div>
+
+        {/* メディア・独自ブロック挿入 */}
+        <div className="shrink-0">
+          <ButtonGroup
+            label="メディア・独自ブロック挿入"
+            size="sm"
+            disabled={inTable}
+            items={[
+              {
+                id: 'image',
+                label: '画像',
+                icon: <Gallery size={15} aria-hidden="true" />,
+                onSelect: () => onOpenModal('image'),
+              },
+              {
+                id: 'callout',
+                label: 'コールアウト',
+                icon: <AlertCircle size={15} aria-hidden="true" />,
+                onSelect: () => onOpenModal('callout'),
+              },
+            ]}
+            menu={{
+              label: 'その他のブロックを挿入',
+              items: [
+                {
+                  id: 'linkCard',
+                  label: 'OGP リンクカード',
+                  icon: <Globe size={15} aria-hidden="true" />,
+                  onSelect: () => onOpenModal('linkCard'),
+                },
+                {
+                  id: 'youtube',
+                  label: 'YouTube 埋め込み',
+                  icon: <Video size={15} aria-hidden="true" />,
+                  onSelect: () => onOpenModal('youtube'),
+                },
+                {
+                  id: 'blockSpoiler',
+                  label: 'スポイラーブロック',
+                  icon: <EyeOff size={15} aria-hidden="true" />,
+                  onSelect: () => onOpenModal('blockSpoiler'),
+                },
+              ],
+            }}
+          />
+        </div>
+      </div>
     </div>
   );
 }

@@ -3,14 +3,7 @@
 import type { MouseEvent, RefObject } from 'react';
 import { useEffect, useState } from 'react';
 import type { Editor } from '@tiptap/react';
-import {
-  ArrowDown,
-  ArrowLeft,
-  ArrowRight,
-  ArrowUp,
-  Plus,
-  Trash,
-} from 'reicon-react';
+import { Plus, Trash } from 'reicon-react';
 import { Button } from '@/components/arc/button/button';
 import { ButtonGroup } from '@/components/arc/button-group/button-group';
 import {
@@ -20,14 +13,13 @@ import {
 import { Tooltip } from '@/components/arc/tooltip/tooltip';
 import {
   getActiveTableContext,
-  moveTableColumn,
-  moveTableRow,
   type ActiveTableContext,
 } from './table-actions';
 
 export interface TableControlsProps {
   editor: Editor | null;
   containerRef: RefObject<HTMLDivElement | null>;
+  variant?: 'embedded' | 'document';
 }
 
 interface TableRectState {
@@ -47,14 +39,18 @@ function keepCellFocus(event: MouseEvent<HTMLButtonElement>) {
 }
 
 /**
- * Notion のテーブル編集体験を参考に、テーブル選択中のみ表示される
- * Arc UI コンポーネントベースのコンテキスト操作バー（行・列の追加/削除/並べ替え・見出し行/列切替・テーブル削除）と
+ * テーブル選択中のみ表示される Arc UI ベースのコンテキスト操作バー
+ * （行・列の追加/削除・見出し行/列切替・テーブル削除）と、
  * テーブル右端／下端のクイック追加ハンドルを提供するコンポーネント。
  *
- * @param props Tiptap エディタインスタンスおよびエディタコンテナ参照
+ * @param props Tiptap エディタインスタンス・コンテナ参照・表示バリアント
  * @returns テーブル操作 UI の JSX 要素
  */
-export function TableControls({ editor, containerRef }: TableControlsProps) {
+export function TableControls({
+  editor,
+  containerRef,
+  variant = 'embedded',
+}: TableControlsProps) {
   const [tableState, setTableState] = useState<{
     ctx: ActiveTableContext;
     rect: TableRectState;
@@ -123,10 +119,6 @@ export function TableControls({ editor, containerRef }: TableControlsProps) {
   }
 
   const { ctx, rect } = tableState;
-  const canMoveRowUp = ctx.rowIndex > 0;
-  const canMoveRowDown = ctx.rowIndex < ctx.rowCount - 1;
-  const canMoveColLeft = ctx.colIndex > 0;
-  const canMoveColRight = ctx.colIndex < ctx.colCount - 1;
 
   const activeHeaders: string[] = [];
   if (ctx.hasHeaderRow) activeHeaders.push('headerRow');
@@ -149,13 +141,18 @@ export function TableControls({ editor, containerRef }: TableControlsProps) {
     }
   }
 
+  const toolbarClass =
+    variant === 'document'
+      ? 'mb-4 flex flex-wrap items-center gap-2 rounded-[var(--radius-control)] border border-(--border) bg-(--surface) px-3 py-2'
+      : 'flex flex-wrap items-center gap-2 border-b border-(--border) bg-(--surface) px-3 py-2';
+
   return (
     <>
       {/* テーブル直上コンテキスト操作バー（Arc UI 部品で構成） */}
       <div
         role="toolbar"
         aria-label="テーブル操作メニュー"
-        className="flex flex-wrap items-center gap-2 border-b border-(--border) bg-(--surface) px-3 py-2"
+        className={toolbarClass}
       >
         <div className="flex items-center gap-1.5">
           <span
@@ -179,22 +176,6 @@ export function TableControls({ editor, containerRef }: TableControlsProps) {
                 label: '下に行',
                 icon: <Plus size={14} aria-hidden="true" />,
                 onSelect: () => editor.chain().focus().addRowAfter().run(),
-              },
-              {
-                id: 'moveRowUp',
-                label: '行を上に移動',
-                icon: <ArrowUp size={14} aria-hidden="true" />,
-                iconOnly: true,
-                disabled: !canMoveRowUp,
-                onSelect: () => moveTableRow(editor, -1),
-              },
-              {
-                id: 'moveRowDown',
-                label: '行を下に移動',
-                icon: <ArrowDown size={14} aria-hidden="true" />,
-                iconOnly: true,
-                disabled: !canMoveRowDown,
-                onSelect: () => moveTableRow(editor, 1),
               },
             ]}
             menu={{
@@ -241,22 +222,6 @@ export function TableControls({ editor, containerRef }: TableControlsProps) {
                 label: '右に列',
                 icon: <Plus size={14} aria-hidden="true" />,
                 onSelect: () => editor.chain().focus().addColumnAfter().run(),
-              },
-              {
-                id: 'moveColLeft',
-                label: '列を左に移動',
-                icon: <ArrowLeft size={14} aria-hidden="true" />,
-                iconOnly: true,
-                disabled: !canMoveColLeft,
-                onSelect: () => moveTableColumn(editor, -1),
-              },
-              {
-                id: 'moveColRight',
-                label: '列を右に移動',
-                icon: <ArrowRight size={14} aria-hidden="true" />,
-                iconOnly: true,
-                disabled: !canMoveColRight,
-                onSelect: () => moveTableColumn(editor, 1),
               },
             ]}
             menu={{

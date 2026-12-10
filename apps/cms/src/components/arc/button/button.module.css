@@ -31,8 +31,15 @@
 .sm { min-height: var(--control-height-sm); border-radius: calc(var(--radius-control) - 2px); padding-inline: var(--space-3); font-size: var(--text-sm); }
 .md { min-height: var(--control-height-md); }
 .lg { min-height: var(--control-height-lg); border-radius: calc(var(--radius-control) + 2px); padding-inline: var(--space-5); font-size: var(--text-sm); }
+.iconSm { width: var(--control-height-sm); min-width: var(--control-height-sm); height: var(--control-height-sm); min-height: var(--control-height-sm); flex-shrink: 0; border-radius: calc(var(--radius-control) - 2px); padding: 0; font-size: var(--text-sm); }
+.iconMd { width: var(--control-height-md); min-width: var(--control-height-md); height: var(--control-height-md); min-height: var(--control-height-md); flex-shrink: 0; padding: 0; }
+.iconLg { width: var(--control-height-lg); min-width: var(--control-height-lg); height: var(--control-height-lg); min-height: var(--control-height-lg); flex-shrink: 0; border-radius: calc(var(--radius-control) + 2px); padding: 0; font-size: var(--text-sm); }
 /* On touch screens small buttons keep a 44px tap target without growing visually. */
-@media (pointer: coarse) { .sm::after { position: absolute; inset: calc((44px - var(--control-height-sm)) / -2) 0; content: ""; } }
+@media (pointer: coarse) {
+  .sm::after { position: absolute; inset: calc((44px - var(--control-height-sm)) / -2) 0; content: ""; }
+  .iconSm::after { position: absolute; inset: min(0px, calc((44px - var(--control-height-sm)) / -2)); content: ""; }
+  .iconMd::after { position: absolute; inset: min(0px, calc((44px - var(--control-height-md)) / -2)); content: ""; }
+}
 .loader { position: absolute; left: 50%; top: 50%; display: grid; width: var(--space-4); height: var(--space-4); margin: calc(var(--space-4) / -2); }
 .spinner { border: 1.5px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .7s linear infinite; } /* motion: continuous spinner loop */
 .loadingLabel { opacity: 0; }

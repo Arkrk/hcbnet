@@ -9,7 +9,7 @@ const LazyRichEditor = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="rounded-[var(--radius-panel)] border border-(--border) bg-(--surface) p-5">
+      <div className="py-4">
         <Skeleton label="エディタを読み込み中" lines={6} />
       </div>
     ),

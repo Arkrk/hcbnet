@@ -8,7 +8,16 @@ import { motionTokens } from "../lib/motion-tokens";
 import styles from "./button.module.css";
 
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
-export type ButtonSize = "sm" | "md" | "lg";
+export type ButtonSize = "sm" | "md" | "lg" | "icon-sm" | "icon-md" | "icon-lg";
+
+const SIZE_CLASSES: Record<ButtonSize, string> = {
+  sm: styles.sm,
+  md: styles.md,
+  lg: styles.lg,
+  "icon-sm": styles.iconSm,
+  "icon-md": styles.iconMd,
+  "icon-lg": styles.iconLg,
+};
 
 export interface ButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "onDrag" | "onDragEnd" | "onDragStart" | "onAnimationStart"> {
   variant?: ButtonVariant;
@@ -104,7 +113,8 @@ function LabelPhase({ children, icon, reduced, ref }: { children: ReactNode; ico
 
 /**
  * Arc UI ベースのモーション付きボタンコンポーネント。
- * 押下フィードバック、ローディングスピナー表示、ラベル変化時の幅モーフィングアニメーションに対応する。
+ * 押下フィードバック、ローディングスピナー表示、ラベル変化時の幅モーフィングアニメーション、
+ * および正方形のアイコン専用サイズ（`icon-sm` / `icon-md` / `icon-lg`）に対応する。
  */
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
   { className, variant = "primary", size = "md", loading = false, disabled, children, onClick, ...props },
@@ -124,7 +134,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
   const popup = props["aria-haspopup"];
   const anchorsLayer = (popup !== undefined && popup !== false && popup !== "false") || props.role === "combobox" || (props as Record<string, unknown>)["data-state"] !== undefined;
   const inert = disabled || loading || props["aria-disabled"] === true || props["aria-disabled"] === "true";
-  const classes = [styles.button, styles[variant], styles[size], className].filter(Boolean).join(" ");
+  const classes = [styles.button, styles[variant], SIZE_CLASSES[size], className].filter(Boolean).join(" ");
 
   return (
     <motion.button

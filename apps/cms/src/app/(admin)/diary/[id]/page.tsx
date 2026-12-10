@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { PostForm } from '@/components/features/posts/PostForm';
-import { PageHeader } from '@/components/layout/PageHeader';
 import { getPostById, listCategories } from '@/lib/cms/queries';
 
 export const metadata: Metadata = {
@@ -29,13 +28,5 @@ export default async function EditDiaryPage({
     notFound();
   }
 
-  return (
-    <>
-      <PageHeader
-        title="Diary を編集"
-        description={`「${post.title}」の内容・カテゴリ・公開ステータスを編集します。`}
-      />
-      <PostForm type="diary" initialPost={post} categories={categories} />
-    </>
-  );
+  return <PostForm type="diary" initialPost={post} categories={categories} />;
 }

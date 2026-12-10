@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { PostForm } from '@/components/features/posts/PostForm';
-import { PageHeader } from '@/components/layout/PageHeader';
 import { getPostById, listAllTags } from '@/lib/cms/queries';
 
 export const metadata: Metadata = {
@@ -29,13 +28,5 @@ export default async function EditWorkPage({
     notFound();
   }
 
-  return (
-    <>
-      <PageHeader
-        title="Works 制作物を編集"
-        description={`「${post.title}」の使用技術・URL・解説記事・公開ステータスを編集します。`}
-      />
-      <PostForm type="work" initialPost={post} existingTags={existingTags} />
-    </>
-  );
+  return <PostForm type="work" initialPost={post} existingTags={existingTags} />;
 }

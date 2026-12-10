@@ -1,5 +1,6 @@
 'use client';
 
+import type { RefObject } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { EditorContent, useEditor } from '@tiptap/react';
 import SegmentedControl from '@/components/arc/segmented-control/segmented-control';
@@ -7,6 +8,11 @@ import {
   BlockInsertModals,
   type InsertModalKind,
 } from './BlockInsertModals';
+import {
+  countEditorCharacters,
+  EDITOR_MODE_OPTIONS,
+  type EditorViewMode,
+} from './editor-types';
 import { EditorToolbar } from './EditorToolbar';
 import {
   createCmsEditorExtensions,
@@ -22,11 +28,11 @@ import {
   type SlashCommandItem,
   type SlashMenuAnchor,
 } from './SlashCommandMenu';
-import { SplitPaneLayout } from './SplitPaneLayout';
 import { getActiveTableContext } from './table-actions';
 import { TableControls } from './TableControls';
+import { useIsMobileEditor } from './useIsMobileEditor';
 
-export type EditorViewMode = 'rich' | 'split' | 'markdown' | 'preview';
+export type { EditorViewMode };
 
 export interface RichEditorProps {
   value: string;
@@ -35,21 +41,28 @@ export interface RichEditorProps {
   mediaFolder?: string;
   minHeight?: number;
   defaultMode?: EditorViewMode;
+  /** 外部（上部ヘッダーなど）から表示モードを制御する場合の現在モード */
+  mode?: EditorViewMode;
+  /** 外部制御時のモード切替コールバック */
+  onModeChange?: (nextMode: EditorViewMode) => void;
+  /** 上部のラベル＋モード切替ヘッダーを非表示にする（全面エディタ向け） */
+  hideHeader?: boolean;
+  /** `document` は枠線なしの全面執筆キャンバス、`embedded` はフォーム内カード表示 */
+  variant?: 'embedded' | 'document';
+  /** 本文の文字数変化を親へ通知するコールバック */
+  onCharacterCountChange?: (count: number) => void;
+  /** タイトル入力欄など外部からエディタ本文へフォーカスを移すための関数参照 */
+  focusEditorRef?: RefObject<(() => void) | null>;
   compact?: boolean;
 }
-
-const MODE_OPTIONS = [
-  { value: 'rich', label: 'リッチエディター' },
-  { value: 'split', label: '分割プレビュー' },
-  { value: 'markdown', label: 'Markdown' },
-  { value: 'preview', label: 'プレビュー' },
-];
 
 /**
  * Arc UI `RichTextEditor` のライティング体験（フローティング選択ツールバー＋インラインリンク入力・
  * 滑走ハイライト付きスラッシュメニュー・空行ブロックヒント・洗練されたタイポグラフィ）をベースに、
  * Tiptap 3 の堅牢な Markdown 双方向変換、テーブル操作、GFM 脚注、独自構文ブロック、
- * および分割・Markdown・ライブプレビュー切替を統合した CMS 記事エディタ。
+ * および Markdown・ライブプレビュー切替を統合した CMS 記事エディタ。
+ * PC 環境では常設ツールバーを隠しスラッシュコマンド＋選択フローティングバーで執筆でき、
+ * モバイル環境ではスラッシュコマンドを無効化して下部フローティング横スクロールツールバーを表示する。
  *
  * @param props Markdown 値・変更コールバック・ラベル・R2 保存フォルダ・表示設定
  * @returns 統合エディタ JSX 要素
@@ -61,9 +74,23 @@ export function RichEditor({
   mediaFolder = 'uploads',
   minHeight = 360,
   defaultMode = 'rich',
-  compact = false,
+  mode: controlledMode,
+  onModeChange,
+  hideHeader = false,
+  variant = 'embedded',
+  onCharacterCountChange,
+  focusEditorRef,
 }: RichEditorProps) {
-  const [mode, setMode] = useState<EditorViewMode>(defaultMode);
+  const [internalMode, setInternalMode] = useState<EditorViewMode>(defaultMode);
+  const mode = controlledMode ?? internalMode;
+
+  const isMobile = useIsMobileEditor();
+  const isMobileRef = useRef(isMobile);
+
+  useEffect(() => {
+    isMobileRef.current = isMobile;
+  }, [isMobile]);
+
   const [activeModal, setActiveModal] = useState<InsertModalKind>(null);
   const [slashState, setSlashState] = useState<{
     query: string;
@@ -77,14 +104,40 @@ export function RichEditor({
   // Tiptap の内部更新と外部値更新の無限ループを防ぐための参照
   const lastEmittedMarkdownRef = useRef<string>(value);
   const richContainerRef = useRef<HTMLDivElement>(null);
-  const extensions = useMemo(() => createCmsEditorExtensions(), []);
+  const onCharacterCountChangeRef = useRef(onCharacterCountChange);
+
+  useEffect(() => {
+    onCharacterCountChangeRef.current = onCharacterCountChange;
+  }, [onCharacterCountChange]);
+
+  const extensions = useMemo(
+    () =>
+      createCmsEditorExtensions(
+        '「/」でブロックを挿入',
+        '「/」でブロックを挿入',
+      ),
+    [],
+  );
+
+  /**
+   * モード変更を内部状態および外部ハンドラへ反映する。
+   *
+   * @param nextMode 変更後のエディタ表示モード
+   */
+  function handleModeChange(nextMode: EditorViewMode) {
+    if (controlledMode === undefined) {
+      setInternalMode(nextMode);
+    }
+    onModeChange?.(nextMode);
+  }
 
   /**
    * 現在のキャレット直前に `/query` があるかを検出し、ポップオーバー表示座標を更新する。
+   * モバイル環境ではスラッシュコマンドを無効化する。
    */
   const syncSlashState = useCallback(
     (currentEditor: NonNullable<ReturnType<typeof useEditor>>) => {
-      if (currentEditor.isActive('codeBlock')) {
+      if (isMobileRef.current || currentEditor.isActive('codeBlock')) {
         setSlashState(null);
         return;
       }
@@ -132,6 +185,11 @@ export function RichEditor({
     content: value,
     contentType: 'markdown',
     immediatelyRender: false,
+    onCreate({ editor: currentEditor }) {
+      onCharacterCountChangeRef.current?.(
+        countEditorCharacters(currentEditor.getText({ blockSeparator: '' })),
+      );
+    },
     onSelectionUpdate({ editor: currentEditor }) {
       setInTable(Boolean(getActiveTableContext(currentEditor)));
       setEditorTick((prev) => prev + 1);
@@ -145,15 +203,31 @@ export function RichEditor({
       const nextMd = currentEditor.getMarkdown();
       lastEmittedMarkdownRef.current = nextMd;
       onChange(nextMd);
+      onCharacterCountChangeRef.current?.(
+        countEditorCharacters(currentEditor.getText({ blockSeparator: '' })),
+      );
       setInTable(Boolean(getActiveTableContext(currentEditor)));
       setEditorTick((prev) => prev + 1);
       syncSlashState(currentEditor);
     },
   });
 
+  // 外部（タイトル入力欄の Enter 等）から本文へフォーカス移動できる関数を公開
+  useEffect(() => {
+    if (!focusEditorRef) {
+      return;
+    }
+    focusEditorRef.current = () => {
+      editor?.commands.focus('start');
+    };
+    return () => {
+      focusEditorRef.current = null;
+    };
+  }, [editor, focusEditorRef]);
+
   // スクロールやリサイズ時に開いているスラッシュコマンドポップオーバー位置を追従させる
   useEffect(() => {
-    if (!slashState || !editor) {
+    if (!slashState || !editor || isMobile) {
       return;
     }
 
@@ -189,9 +263,9 @@ export function RichEditor({
       window.removeEventListener('scroll', handleReposition, true);
       window.removeEventListener('resize', handleReposition);
     };
-  }, [slashState, editor]);
+  }, [slashState, editor, isMobile]);
 
-  // Markdown ソース編集や初期値変更から Tiptap 側を同期
+  // Markdown ソース編集や初期値変更から Tiptap 側を同期し、文字数カウントも更新する
   useEffect(() => {
     if (!editor) {
       return;
@@ -204,10 +278,13 @@ export function RichEditor({
       contentType: 'markdown',
       emitUpdate: false,
     });
+    onCharacterCountChangeRef.current?.(
+      countEditorCharacters(editor.getText({ blockSeparator: '' })),
+    );
   }, [editor, value]);
 
   const filteredSlashItems = useMemo(() => {
-    if (!slashState) {
+    if (isMobile || !slashState) {
       return [];
     }
     const baseCommands = inTable
@@ -223,7 +300,7 @@ export function RichEditor({
         item.description.toLowerCase().includes(q) ||
         item.keywords.some((kw) => kw.toLowerCase().includes(q)),
     );
-  }, [slashState, inTable]);
+  }, [isMobile, slashState, inTable]);
 
   /**
    * 現在のカーソル直前にある `/query` 文字列を削除してからコマンドを実行する。
@@ -318,12 +395,12 @@ export function RichEditor({
    * コールアウトブロックを現在のモードに応じて挿入する。
    */
   function handleInsertCallout(
-    variant: CalloutVariant,
+    variantKind: CalloutVariant,
     title: string,
     body: string,
   ) {
     if (mode === 'markdown' || !editor) {
-      const header = title ? `:::${variant}[${title}]` : `:::${variant}`;
+      const header = title ? `:::${variantKind}[${title}]` : `:::${variantKind}`;
       appendMarkdownInSourceMode(`${header}\n${body}\n:::`);
       return;
     }
@@ -332,7 +409,7 @@ export function RichEditor({
       .focus()
       .insertContent({
         type: 'callout',
-        attrs: { variant, title },
+        attrs: { variant: variantKind, title },
         content: [
           {
             type: 'paragraph',
@@ -438,7 +515,6 @@ export function RichEditor({
       return;
     }
 
-    // 1. 現在のカーソル位置にインライン脚注参照を挿入
     editor
       .chain()
       .focus()
@@ -448,7 +524,6 @@ export function RichEditor({
       })
       .run();
 
-    // 2. 同一 ID の脚注定義が既に存在しない場合のみドキュメント末尾へ追加
     let hasExistingDef = false;
     editor.state.doc.descendants((node) => {
       if (node.type.name === 'footnoteDef' && node.attrs?.id === id) {
@@ -485,7 +560,7 @@ export function RichEditor({
    * ProseMirror の改行・カーソル移動より先にキャプチャフェーズで横取りする。
    */
   function handleRichKeyDownCapture(event: React.KeyboardEvent<HTMLDivElement>) {
-    if (!slashState || filteredSlashItems.length === 0) {
+    if (isMobile || !slashState || filteredSlashItems.length === 0) {
       return;
     }
     if (event.key === 'ArrowDown') {
@@ -512,27 +587,22 @@ export function RichEditor({
     }
   }
 
-  const availableModes = compact
-    ? MODE_OPTIONS.filter((opt) => opt.value !== 'split')
-    : MODE_OPTIONS;
-
   const suggestedFootnoteId = useMemo(() => getNextFootnoteId(value), [value]);
-  const slashOpen = Boolean(slashState && filteredSlashItems.length > 0);
+  const slashOpen = Boolean(!isMobile && slashState && filteredSlashItems.length > 0);
 
   const richPane = (
     <div
       ref={richContainerRef}
+      data-variant={variant}
+      data-mobile={isMobile ? 'true' : 'false'}
       className="cms-tiptap-editor relative flex flex-col"
       onKeyDownCapture={handleRichKeyDownCapture}
     >
-      <EditorToolbar
+      <TableControls
         editor={editor}
-        inTable={inTable}
-        editorTick={editorTick}
-        onOpenModal={setActiveModal}
-        onOpenSelectionLink={() => setSelectionLinkTick((prev) => prev + 1)}
+        containerRef={richContainerRef}
+        variant={variant}
       />
-      <TableControls editor={editor} containerRef={richContainerRef} />
       <EditorContent editor={editor} style={{ minHeight }} />
       <FloatingSelectionToolbar
         editor={editor}
@@ -551,49 +621,66 @@ export function RichEditor({
           onClose={() => setSlashState(null)}
         />
       ) : null}
+      {isMobile ? (
+        <EditorToolbar
+          editor={editor}
+          inTable={inTable}
+          editorTick={editorTick}
+          onOpenModal={setActiveModal}
+          onOpenSelectionLink={() => setSelectionLinkTick((prev) => prev + 1)}
+          floating={variant === 'document' ? 'viewport' : 'sticky'}
+        />
+      ) : null}
     </div>
   );
 
-  return (
-    <div className="flex flex-col gap-2">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <span
-          className="text-(--foreground)"
-          style={{ fontSize: 'var(--text-sm)', fontWeight: 500 }}
-        >
-          {label}
-        </span>
-        <SegmentedControl
-          label="エディタ表示モード"
-          options={availableModes}
-          value={mode}
-          onValueChange={(next) => setMode(next as EditorViewMode)}
+  const content = (
+    <>
+      {mode === 'rich' ? richPane : null}
+
+      {mode === 'markdown' ? (
+        <MarkdownSourceEditor
+          value={value}
+          onChange={onChange}
+          onOpenModal={setActiveModal}
+          minHeight={minHeight}
+          variant={variant}
+          isMobile={isMobile}
         />
-      </div>
+      ) : null}
 
-      <div className="rounded-[var(--radius-panel)] border border-(--border) bg-(--surface)">
-        {mode === 'rich' ? richPane : null}
+      {mode === 'preview' ? (
+        <LivePreview markdown={value} minHeight={minHeight} variant={variant} />
+      ) : null}
+    </>
+  );
 
-        {mode === 'markdown' ? (
-          <MarkdownSourceEditor
-            value={value}
-            onChange={onChange}
-            onOpenModal={setActiveModal}
-            minHeight={minHeight}
+  return (
+    <div className={variant === 'document' ? 'flex flex-col' : 'flex flex-col gap-2'}>
+      {!hideHeader ? (
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <span
+            className="text-(--foreground)"
+            style={{ fontSize: 'var(--text-sm)', fontWeight: 500 }}
+          >
+            {label}
+          </span>
+          <SegmentedControl
+            label="エディタ表示モード"
+            options={EDITOR_MODE_OPTIONS}
+            value={mode}
+            onValueChange={(next) => handleModeChange(next as EditorViewMode)}
           />
-        ) : null}
+        </div>
+      ) : null}
 
-        {mode === 'preview' ? (
-          <LivePreview markdown={value} minHeight={minHeight} />
-        ) : null}
-
-        {mode === 'split' ? (
-          <SplitPaneLayout
-            editorPane={richPane}
-            previewPane={<LivePreview markdown={value} minHeight={minHeight} />}
-          />
-        ) : null}
-      </div>
+      {variant === 'document' ? (
+        content
+      ) : (
+        <div className="rounded-[var(--radius-panel)] border border-(--border) bg-(--surface)">
+          {content}
+        </div>
+      )}
 
       <BlockInsertModals
         activeModal={activeModal}

@@ -1,6 +1,5 @@
 import type { Metadata } from 'next';
 import { PostForm } from '@/components/features/posts/PostForm';
-import { PageHeader } from '@/components/layout/PageHeader';
 import { listCategories } from '@/lib/cms/queries';
 
 export const metadata: Metadata = {
@@ -15,13 +14,5 @@ export const metadata: Metadata = {
 export default async function NewBlogPage() {
   const categories = await listCategories('blog');
 
-  return (
-    <>
-      <PageHeader
-        title="Blog 記事を作成"
-        description="Tiptap 3 リッチエディタまたは Markdown ソースで新しい技術記事を作成します。"
-      />
-      <PostForm type="blog" categories={categories} />
-    </>
-  );
+  return <PostForm type="blog" categories={categories} />;
 }

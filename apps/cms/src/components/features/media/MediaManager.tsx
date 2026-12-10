@@ -1,22 +1,32 @@
 'use client';
 
 import { useCallback, useMemo, useState } from 'react';
-import type { MediaListResult, MediaObject, MediaUploadResult } from '@hcbnet/types';
-import { Gallery, Refresh, Trash } from 'reicon-react';
+import type {
+  MediaListResult,
+  MediaObject,
+  MediaUploadResult,
+} from '@hcbnet/types';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { Gallery, Refresh, Upload } from 'reicon-react';
 import { Alert } from '@/components/arc/alert/alert';
-import { Badge } from '@/components/arc/badge/badge';
 import { Button } from '@/components/arc/button/button';
-import { ConfirmMorph } from '@/components/arc/confirm-morph/confirm-morph';
 import { CopyButton } from '@/components/arc/copy-button/copy-button';
+import { Dialog, DialogContent } from '@/components/arc/dialog/dialog';
 import { EmptyState } from '@/components/arc/empty-state/empty-state';
 import {
   FileDropzone,
   formatFileSize,
   type FileDropzoneItem,
 } from '@/components/arc/file-dropzone/file-dropzone';
-import { SearchField } from '@/components/arc/search-field/search-field';
 import { Select } from '@/components/arc/select/select';
 import { useToastStack } from '@/components/arc/toast-stack/toast-stack';
+import {
+  ContentPageShell,
+  contentPageShellStyles,
+  createListRowMotion,
+  type ContentTabItem,
+} from '@/components/layout/ContentPageShell';
+import { DeleteConfirmButton } from '@/components/layout/DeleteConfirmButton';
 import { formatDateTimeJa } from '@/lib/cms/types';
 
 export interface MediaManagerProps {
@@ -31,9 +41,31 @@ const FOLDER_OPTIONS = [
   { value: 'gadgets', label: 'gadgets（Gadgets ギャラリー）' },
 ];
 
+const FOLDER_TAB_META = [
+  { value: 'uploads', label: 'uploads' },
+  { value: 'covers', label: 'covers' },
+  { value: 'girls', label: 'girls' },
+  { value: 'gadgets', label: 'gadgets' },
+];
+
 /**
- * Cloudflare R2 バケットの画像を直接一覧表示・アップロード・URLコピー・削除する
- * メディア管理コンポーネント。
+ * オブジェクトキーの先頭プレフィックスから所属フォルダ名を抽出する。
+ *
+ * @param key Cloudflare R2 のオブジェクトキー
+ * @returns フォルダ識別子（既知フォルダ外の場合は `'other'`）
+ */
+function resolveMediaFolder(key: string): string {
+  const prefix = key.split('/')[0] ?? '';
+  if (FOLDER_TAB_META.some((folder) => folder.value === prefix)) {
+    return prefix;
+  }
+  return 'other';
+}
+
+/**
+ * Cloudflare R2 バケットの画像を直接一覧表示・フォルダタブ切替・検索・アップロード・
+ * URL コピー・削除するメディア管理コンポーネント。
+ * 全ページ共通のスリムヘッダーとフラットなディバイダ行リストで構成する。
  *
  * @param props サーバー側で初期取得したオブジェクト一覧および初期エラー
  * @returns メディアライブラリ管理 UI の JSX 要素
@@ -46,10 +78,13 @@ export function MediaManager({ initialData, initialError }: MediaManagerProps) {
   const [isTruncated, setIsTruncated] = useState<boolean>(
     initialData?.isTruncated ?? false,
   );
+  const [activeFolder, setActiveFolder] = useState<string>('all');
   const [uploadFolder, setUploadFolder] = useState('uploads');
+  const [uploadDialogOpen, setUploadDialogOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(initialError ?? null);
+  const reduce = useReducedMotion() ?? false;
   const { toast } = useToastStack();
 
   /**
@@ -164,193 +199,243 @@ export function MediaManager({ initialData, initialError }: MediaManagerProps) {
     });
   }
 
-  const filteredItems = useMemo(() => {
-    const normalized = query.trim().toLowerCase();
-    if (!normalized) {
+  /**
+   * アップロードダイアログを開く（現在表示中のフォルダタブがあれば保存先へ自動選択する）。
+   */
+  function openUploadDialog() {
+    if (FOLDER_TAB_META.some((folder) => folder.value === activeFolder)) {
+      setUploadFolder(activeFolder);
+    }
+    setUploadDialogOpen(true);
+  }
+
+  const normalizedQuery = query.trim().toLowerCase();
+
+  const queryMatchedItems = useMemo(() => {
+    if (!normalizedQuery) {
       return items;
     }
     return items.filter(
       (item) =>
-        item.key.toLowerCase().includes(normalized) ||
-        item.url.toLowerCase().includes(normalized),
+        item.key.toLowerCase().includes(normalizedQuery) ||
+        item.url.toLowerCase().includes(normalizedQuery),
     );
-  }, [items, query]);
+  }, [items, normalizedQuery]);
+
+  // フォルダタブ一覧
+  const tabs: ContentTabItem[] = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const item of queryMatchedItems) {
+      const folder = resolveMediaFolder(item.key);
+      counts.set(folder, (counts.get(folder) ?? 0) + 1);
+    }
+
+    const list: ContentTabItem[] = [
+      { value: 'all', label: 'すべて', count: queryMatchedItems.length },
+      ...FOLDER_TAB_META.map((folder) => ({
+        value: folder.value,
+        label: folder.label,
+        count: counts.get(folder.value) ?? 0,
+      })),
+    ];
+
+    const otherCount = counts.get('other') ?? 0;
+    if (otherCount > 0) {
+      list.push({ value: 'other', label: 'その他', count: otherCount });
+    }
+
+    return list;
+  }, [queryMatchedItems]);
+
+  const resolvedFolder = tabs.some((tab) => tab.value === activeFolder)
+    ? activeFolder
+    : 'all';
+
+  const filteredItems = useMemo(() => {
+    if (resolvedFolder === 'all') {
+      return queryMatchedItems;
+    }
+    return queryMatchedItems.filter(
+      (item) => resolveMediaFolder(item.key) === resolvedFolder,
+    );
+  }, [queryMatchedItems, resolvedFolder]);
+
+  const rowMotion = createListRowMotion(reduce);
 
   return (
-    <div className="flex flex-col gap-6">
-      {error ? (
-        <Alert tone="danger" title="Cloudflare R2 接続エラー">
-          {error}
-        </Alert>
-      ) : null}
+    <>
+      <ContentPageShell
+        title="Media"
+        searchValue={query}
+        onSearchChange={setQuery}
+        searchPlaceholder="ファイル名・キーで検索..."
+        searchAriaLabel="メディアを検索"
+        secondaryAction={
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label="一覧を再読み込み"
+            loading={loading}
+            onClick={() => void fetchList()}
+          >
+            <Refresh size={15} aria-hidden="true" />
+          </Button>
+        }
+        primaryAction={{
+          label: '画像をアップロード',
+          icon: <Upload size={15} aria-hidden="true" />,
+          onClick: openUploadDialog,
+        }}
+        tabs={tabs}
+        activeTab={resolvedFolder}
+        onTabChange={setActiveFolder}
+        tabsAriaLabel="メディアフォルダタブ"
+        alert={
+          error ? (
+            <Alert tone="danger" title="Cloudflare R2 接続エラー">
+              {error}
+            </Alert>
+          ) : null
+        }
+      >
+        {filteredItems.length === 0 ? (
+          <EmptyState
+            title="表示できる画像がありません"
+            description={
+              query || resolvedFolder !== 'all'
+                ? '検索キーワードや選択中のフォルダタブを変更してお試しください。'
+                : '右上のアップロードボタンから最初の画像をアップロードできます。'
+            }
+            icon={<Gallery size={24} aria-hidden="true" />}
+            action={
+              items.length === 0 ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={openUploadDialog}
+                >
+                  <Upload size={15} aria-hidden="true" />
+                  <span>画像をアップロード</span>
+                </Button>
+              ) : undefined
+            }
+          />
+        ) : (
+          <div className="flex flex-col gap-4">
+            <ul
+              className={contentPageShellStyles.list}
+              aria-label="メディアファイル一覧"
+            >
+              <AnimatePresence initial={false}>
+                {filteredItems.map((item) => {
+                  const fileName = item.key.split('/').pop() ?? item.key;
+                  return (
+                    <motion.li
+                      key={item.key}
+                      className={contentPageShellStyles.listRow}
+                      {...rowMotion}
+                    >
+                      <div className={contentPageShellStyles.listRowMediaInner}>
+                        <div className="h-10 w-14 shrink-0 overflow-hidden rounded-[6px] border border-(--border-subtle) bg-(--surface-muted)">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={item.url}
+                            alt={item.key}
+                            loading="lazy"
+                            className="h-full w-full object-cover"
+                          />
+                        </div>
 
-      {/* アップロード領域 */}
-      <section className="flex flex-col gap-4 rounded-[var(--radius-surface)] border border-(--border) bg-(--surface) p-5">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-          <div className="space-y-1">
-            <h2
-              className="text-(--foreground)"
-              style={{ fontSize: 'var(--text-lg)', fontWeight: 500 }}
-            >
-              画像をアップロード
-            </h2>
-            <p
-              className="text-(--text-secondary)"
-              style={{ fontSize: 'var(--text-sm)' }}
-            >
-              アップロードした画像は Cloudflare R2 に保存され、カスタムドメイン URL で配信されます。
-            </p>
+                        <div className="min-w-0 space-y-1">
+                          <p
+                            className="truncate text-(--foreground)"
+                            title={item.key}
+                            style={{ fontSize: 'var(--text-sm)', fontWeight: 500 }}
+                          >
+                            {fileName}
+                          </p>
+                          <div className={contentPageShellStyles.rowMeta}>
+                            <span className="truncate font-mono" title={item.key}>
+                              {item.key}
+                            </span>
+                            <span>{formatFileSize(item.size)}</span>
+                            <span>{formatDateTimeJa(item.lastModified)}</span>
+                          </div>
+                        </div>
+
+                        <div className={contentPageShellStyles.rowActions}>
+                          <CopyButton
+                            value={item.url}
+                            label="URLをコピー"
+                            variant="outline"
+                            onCopied={() =>
+                              toast({
+                                type: 'success',
+                                title: '画像 URL をコピーしました',
+                              })
+                            }
+                          />
+                          <DeleteConfirmButton
+                            confirmTitle={`「${fileName}」を R2 から削除しますか？`}
+                            confirmDescription="R2 バケットから画像ファイルを完全に削除します。記事内で参照している場合は表示されなくなります。"
+                            onConfirm={() => handleDelete(item.key)}
+                          />
+                        </div>
+                      </div>
+                    </motion.li>
+                  );
+                })}
+              </AnimatePresence>
+            </ul>
+
+            {isTruncated && nextCursor ? (
+              <div className="flex justify-center pt-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  loading={loading}
+                  onClick={() => void fetchList(nextCursor)}
+                >
+                  さらに読み込む
+                </Button>
+              </div>
+            ) : null}
           </div>
-          <div className="w-full sm:w-64">
+        )}
+      </ContentPageShell>
+
+      {/* 画像アップロードダイアログ */}
+      <Dialog open={uploadDialogOpen} onOpenChange={setUploadDialogOpen}>
+        <DialogContent
+          title="画像をアップロード"
+          description="アップロードした画像は Cloudflare R2 に保存され、カスタムドメイン URL で配信されます。"
+        >
+          <div className="mt-4 flex flex-col gap-4">
             <Select
               label="保存先フォルダ"
               value={uploadFolder}
               onValueChange={setUploadFolder}
               options={FOLDER_OPTIONS}
             />
-          </div>
-        </div>
 
-        <FileDropzone
-          accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
-          multiple
-          maxFiles={10}
-          maxSize={10 * 1024 * 1024}
-          label="画像ファイルをドラッグ＆ドロップ、またはクリックして選択"
-          description="JPEG / PNG / WebP / GIF / AVIF に対応（1ファイル最大 10MB）"
-          note={`現在の保存先: ${uploadFolder}/YYYY/MM/`}
-          dropLabel="ここにドロップして R2 へアップロード"
-          compactAt={3}
-          onUpload={handleUpload}
-        />
-      </section>
-
-      {/* 検索・一覧ツールバー */}
-      <section className="flex flex-col gap-4">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-          <div className="w-full sm:max-w-sm">
-            <SearchField
-              label="ファイルキーで絞り込み"
-              placeholder="uploads/2026 やファイル名を入力"
-              value={query}
-              onValueChange={setQuery}
+            <FileDropzone
+              accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
+              multiple
+              maxFiles={10}
+              maxSize={10 * 1024 * 1024}
+              label="画像ファイルをドラッグ＆ドロップ、またはクリックして選択"
+              description="JPEG / PNG / WebP / GIF / AVIF に対応（1ファイル最大 10MB）"
+              note={`現在の保存先: ${uploadFolder}/YYYY/MM/`}
+              dropLabel="ここにドロップして R2 へアップロード"
+              compactAt={3}
+              onUpload={handleUpload}
             />
           </div>
-          <div className="flex items-center gap-2">
-            <Badge tone="neutral">
-              <span className="tabular-nums">{filteredItems.length} 件表示</span>
-            </Badge>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              loading={loading}
-              onClick={() => void fetchList()}
-            >
-              <span className="inline-flex items-center gap-1.5">
-                <Refresh size={15} aria-hidden="true" />
-                <span>再読み込み</span>
-              </span>
-            </Button>
-          </div>
-        </div>
-
-        {filteredItems.length === 0 ? (
-          <EmptyState
-            title="表示できる画像がありません"
-            description={
-              query
-                ? '検索キーワードに一致する画像が見つかりませんでした。'
-                : '上のドロップゾーンから最初の画像をアップロードしてください。'
-            }
-            icon={<Gallery size={24} aria-hidden="true" />}
-          />
-        ) : (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {filteredItems.map((item) => (
-              <article
-                key={item.key}
-                className="flex flex-col overflow-hidden rounded-[var(--radius-surface)] border border-(--border) bg-(--surface) p-2"
-              >
-                <div className="aspect-[16/10] w-full overflow-hidden rounded-[calc(var(--radius-surface)-8px)] bg-(--surface-muted)">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={item.url}
-                    alt={item.key}
-                    loading="lazy"
-                    className="h-full w-full object-cover"
-                  />
-                </div>
-
-                <div className="flex flex-1 flex-col justify-between gap-3 p-3">
-                  <div className="space-y-1">
-                    <p
-                      className="truncate text-(--foreground)"
-                      title={item.key}
-                      style={{ fontSize: 'var(--text-sm)', fontWeight: 500 }}
-                    >
-                      {item.key.split('/').pop() ?? item.key}
-                    </p>
-                    <p
-                      className="truncate text-(--text-muted)"
-                      title={item.key}
-                      style={{ fontSize: 'var(--text-xs)' }}
-                    >
-                      {item.key}
-                    </p>
-                    <div
-                      className="flex flex-wrap items-center gap-2 pt-1 tabular-nums text-(--text-secondary)"
-                      style={{ fontSize: 'var(--text-xs)' }}
-                    >
-                      <span>{formatFileSize(item.size)}</span>
-                      <span>{formatDateTimeJa(item.lastModified)}</span>
-                    </div>
-                  </div>
-
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-(--border-subtle) pt-3">
-                    <CopyButton
-                      value={item.url}
-                      label="URLをコピー"
-                      variant="outline"
-                      onCopied={() =>
-                        toast({
-                          type: 'success',
-                          title: '画像 URL をコピーしました',
-                        })
-                      }
-                    />
-                    <ConfirmMorph
-                      label="削除"
-                      icon={<Trash size={14} aria-hidden="true" />}
-                      prompt="R2 から削除しますか？"
-                      confirmLabel="削除する"
-                      cancelLabel="やめる"
-                      pendingLabel="削除中"
-                      doneLabel="削除済み"
-                      errorLabel="失敗"
-                      onConfirm={() => handleDelete(item.key)}
-                    />
-                  </div>
-                </div>
-              </article>
-            ))}
-          </div>
-        )}
-
-        {isTruncated && nextCursor ? (
-          <div className="flex justify-center pt-2">
-            <Button
-              type="button"
-              variant="secondary"
-              size="md"
-              loading={loading}
-              onClick={() => void fetchList(nextCursor)}
-            >
-              さらに読み込む
-            </Button>
-          </div>
-        ) : null}
-      </section>
-    </div>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }

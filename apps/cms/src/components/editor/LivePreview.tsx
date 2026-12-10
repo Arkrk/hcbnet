@@ -7,16 +7,21 @@ import { Skeleton } from '@/components/arc/skeleton/skeleton';
 export interface LivePreviewProps {
   markdown: string;
   minHeight?: number;
+  variant?: 'embedded' | 'document';
 }
 
 /**
  * `/api/markdown/preview` を介して共通 `@hcbnet/markdown` パイプラインの変換結果を
  * 公開サイトと同一の `.md-content` スタイルで表示するライブプレビューコンポーネント。
  *
- * @param props プレビュー対象の Markdown 文字列および最小高さ
+ * @param props プレビュー対象の Markdown 文字列・最小高さ・表示バリアント
  * @returns ライブプレビューパネル JSX 要素
  */
-export function LivePreview({ markdown, minHeight = 360 }: LivePreviewProps) {
+export function LivePreview({
+  markdown,
+  minHeight = 360,
+  variant = 'embedded',
+}: LivePreviewProps) {
   const [rendered, setRendered] = useState<{
     source: string;
     html: string;
@@ -82,7 +87,11 @@ export function LivePreview({ markdown, minHeight = 360 }: LivePreviewProps) {
   if (!hasContent) {
     return (
       <div
-        className="flex items-center justify-center p-8 text-(--text-muted)"
+        className={
+          variant === 'document'
+            ? 'py-4 text-(--text-muted)'
+            : 'flex items-center justify-center p-8 text-(--text-muted)'
+        }
         style={{ minHeight, fontSize: 'var(--text-sm)' }}
       >
         本文を入力すると、公開サイトと同じスタイルでプレビューが表示されます。
@@ -92,7 +101,7 @@ export function LivePreview({ markdown, minHeight = 360 }: LivePreviewProps) {
 
   if (rendered.error && rendered.source === markdown) {
     return (
-      <div className="p-4">
+      <div className={variant === 'document' ? 'py-2' : 'p-4'}>
         <Alert tone="danger" title="プレビュー生成エラー">
           {rendered.error}
         </Alert>
@@ -103,7 +112,10 @@ export function LivePreview({ markdown, minHeight = 360 }: LivePreviewProps) {
   const isStale = rendered.source !== markdown;
 
   return (
-    <div className="relative p-5" style={{ minHeight }}>
+    <div
+      className={variant === 'document' ? 'relative' : 'relative p-5'}
+      style={{ minHeight }}
+    >
       {isStale ? (
         <div className="mb-3">
           <Skeleton label="プレビューを更新中" lines={2} />

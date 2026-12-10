@@ -1,0 +1,522 @@
+.shell {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  width: 100%;
+  background: var(--cms-page-bg, var(--surface));
+  color: var(--foreground);
+}
+
+/* 上部エディタヘッダーバー */
+.topBar {
+  flex-shrink: 0;
+  z-index: 35;
+  border-bottom: 1px solid var(--border);
+  background: var(--cms-page-bg, var(--surface));
+}
+
+.topBarPrimary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: 52px;
+  padding: var(--space-2) max(var(--space-3), env(safe-area-inset-right, 0px)) var(--space-2)
+    max(var(--space-3), env(safe-area-inset-left, 0px));
+}
+
+@media (min-width: 768px) {
+  .topBarPrimary {
+    padding-inline: var(--space-4);
+  }
+}
+
+.topBarLeft {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+/* デスクトップサイズ用パンくず（他ページヘッダータイトルと同一の --text-base） */
+.headerBreadcrumb {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-base);
+  letter-spacing: var(--tracking-body);
+  line-height: 1.3;
+}
+
+@media (min-width: 768px) {
+  .headerBreadcrumb {
+    display: inline-flex;
+  }
+}
+
+.headerSectionLink,
+.headerSectionText {
+  flex-shrink: 0;
+  color: var(--text-secondary);
+  font-weight: 400;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.headerSectionLink {
+  transition: color var(--duration-fast) var(--ease-standard);
+}
+
+.headerSectionLink:hover {
+  color: var(--foreground);
+}
+
+.headerSeparator {
+  flex-shrink: 0;
+  color: var(--text-muted);
+  font-weight: 400;
+  user-select: none;
+}
+
+.headerPostTitle {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--foreground);
+  font-family: var(--font-display);
+  font-weight: 500;
+}
+
+.saveStatus {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  margin-left: var(--space-1);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.saveStatusDot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  flex-shrink: 0;
+  background: var(--text-muted);
+}
+
+.saveStatusDot[data-state="saved"] {
+  background: var(--success);
+}
+
+.saveStatusDot[data-state="dirty"] {
+  background: var(--warning);
+}
+
+.topBarRight {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  flex-shrink: 0;
+}
+
+.submitDesktop {
+  display: none;
+}
+
+.submitMobile {
+  display: inline-flex;
+}
+
+@media (min-width: 768px) {
+  .submitDesktop {
+    display: inline-flex;
+  }
+
+  .submitMobile {
+    display: none;
+  }
+}
+
+/* 本文キャンバス ＋ 右側設定ペインのワークスペース */
+.workspace {
+  container: editor-workspace / inline-size;
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.editorPane {
+  container: editor-pane / inline-size;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  background: var(--cms-page-bg, var(--surface));
+}
+
+.editorScroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scroll-padding-bottom: calc(6rem + env(safe-area-inset-bottom, 0px));
+}
+
+.canvas {
+  width: 100%;
+  max-width: 740px;
+  margin-inline: auto;
+  padding: clamp(24px, 5vw, 52px) clamp(20px, 5vw, 48px) 128px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
+}
+
+.errorWrap {
+  margin-bottom: var(--space-1);
+}
+
+.titleInput {
+  display: block;
+  width: 100%;
+  min-height: 1.3em;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--foreground);
+  font-family: var(--font-display);
+  font-size: clamp(1.625rem, 1.3rem + 1.1vw, 2.125rem);
+  font-weight: 500;
+  line-height: 1.25;
+  letter-spacing: var(--tracking-display);
+  resize: none;
+  overflow: hidden;
+  field-sizing: content;
+}
+
+.titleInput::placeholder {
+  color: var(--text-muted);
+}
+
+/* エディタペイン下部（左: モード切替 / 右: 文字数カウント） */
+.editorBottomBar {
+  position: absolute;
+  left: 20px;
+  right: 20px;
+  bottom: 12px;
+  z-index: 15;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  pointer-events: none;
+}
+
+.editorBottomBarLeft {
+  pointer-events: auto;
+}
+
+.charCounter {
+  flex-shrink: 0;
+  pointer-events: none;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+}
+
+/* モード切替 UI が本文カラム（max-width: 740px）へ重なる幅では、最下部にフェード帯を表示して被りを防ぐ */
+@container editor-pane (inline-size < 72rem) {
+  .editorBottomBar {
+    left: 0;
+    right: 0;
+    bottom: 0;
+    padding: 38px 20px 12px;
+    background: linear-gradient(
+      to bottom,
+      transparent 0px,
+      color-mix(in oklab, var(--cms-page-bg, var(--surface)) 86%, transparent) 24px,
+      var(--cms-page-bg, var(--surface)) 38px,
+      var(--cms-page-bg, var(--surface)) 100%
+    );
+  }
+}
+
+@media (max-width: 767px), (pointer: coarse) {
+  .canvas {
+    padding-bottom: calc(164px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .editorBottomBar {
+    left: 0;
+    right: 0;
+    bottom: 0;
+    padding: 38px 14px calc(66px + env(safe-area-inset-bottom, 0px));
+    background: linear-gradient(
+      to bottom,
+      transparent 0px,
+      color-mix(in oklab, var(--cms-page-bg, var(--surface)) 86%, transparent) 24px,
+      var(--cms-page-bg, var(--surface)) 38px,
+      var(--cms-page-bg, var(--surface)) 100%
+    );
+  }
+}
+
+/* 狭幅サイドピーク用バックドロップ（広幅ドック時は非表示） */
+.settingsBackdrop {
+  display: none;
+}
+
+/* 右側「公開・記事設定」ペイン（広幅: ドック列 / 狭幅: サイドピーク） */
+.settingsPane {
+  position: relative;
+  flex-shrink: 0;
+  min-height: 0;
+  background: var(--cms-page-bg, var(--surface));
+  border-left: 1px solid var(--border);
+  overflow: hidden;
+  transition:
+    width var(--duration-standard) var(--ease-standard),
+    opacity var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard),
+    transform var(--duration-standard) var(--ease-enter),
+    box-shadow var(--duration-standard) var(--ease-standard);
+}
+
+.settingsInner {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.settingsHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-5) var(--space-3);
+  border-bottom: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+
+.settingsTitle {
+  margin: 0;
+  color: var(--foreground);
+  font-family: var(--font-display);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.settingsBody {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-4) var(--space-5) var(--space-6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.settingsFooter {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-5);
+  border-top: 1px solid var(--border-subtle);
+  background: inherit;
+}
+
+/* フィールド共通セクション（Arc Input / Textarea / Select とラベル外観を統一） */
+.fieldGroup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.fieldLabelRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.fieldLabel {
+  color: var(--foreground);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  line-height: var(--leading-body);
+}
+
+.coverDropButton {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  width: 100%;
+  min-height: 92px;
+  padding: var(--space-4);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+}
+
+.coverDropButton:hover {
+  background: var(--surface-muted);
+  border-color: var(--text-muted);
+  color: var(--foreground);
+}
+
+.coverPreviewBox {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.coverPreviewFrame {
+  aspect-ratio: 16 / 9;
+  width: 100%;
+  overflow: hidden;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border);
+  background: var(--surface-muted);
+}
+
+.coverPreviewImg {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.coverActions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+/* 広幅ワークスペース（>= 1024px）：インラインドック列 */
+@container editor-workspace (inline-size >= 64rem) {
+  .settingsPane[data-pane-state="auto"],
+  .settingsPane[data-pane-state="open"] {
+    width: 340px;
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .settingsPane[data-pane-state="closed"] {
+    width: 0;
+    border-left-color: transparent;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .settingsInner {
+    width: 340px;
+  }
+}
+
+/* 狭幅ワークスペース（< 1024px）：シームレスにサイドピーク表示へ移行 */
+@container editor-workspace (inline-size < 64rem) {
+  .settingsBackdrop {
+    display: block;
+    position: absolute;
+    inset: 0;
+    z-index: 25;
+    background: color-mix(in oklab, var(--foreground) 16%, transparent);
+    transition: opacity var(--duration-fast) var(--ease-standard);
+  }
+
+  .settingsBackdrop[data-visible="true"] {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .settingsBackdrop[data-visible="false"] {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .settingsPane {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    bottom: 8px;
+    z-index: 30;
+    width: min(360px, calc(100% - 16px));
+    background: var(--surface-raised);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-panel);
+    box-shadow: var(--shadow-floating);
+  }
+
+  .settingsPane[data-pane-state="open"] {
+    transform: translateX(0);
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .settingsPane[data-pane-state="auto"],
+  .settingsPane[data-pane-state="closed"] {
+    transform: translateX(calc(100% + 20px));
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .settingsInner {
+    width: 100%;
+  }
+}
+
+@container editor-workspace (inline-size < 28rem) {
+  .settingsPane {
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: min(340px, calc(100% - 12px));
+    border-right-width: 0;
+    border-top-width: 0;
+    border-bottom-width: 0;
+    border-radius: var(--radius-panel) 0 0 var(--radius-panel);
+  }
+}
+
+/* モーション軽減設定 */
+@media (prefers-reduced-motion: reduce) {
+  .headerSectionLink,
+  .settingsPane,
+  .settingsBackdrop,
+  .coverDropButton {
+    transition: none;
+  }
+}

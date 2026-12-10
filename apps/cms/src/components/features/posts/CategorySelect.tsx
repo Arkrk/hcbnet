@@ -17,6 +17,8 @@ export interface CategorySelectProps {
   value: string | null;
   onChange: (categoryId: string | null) => void;
   onCategoryCreated: (category: Category) => void;
+  /** 右設定ペインなど狭幅コンテナ向けの縦積みコンパクト表示 */
+  compact?: boolean;
 }
 
 const NONE_VALUE = '__none__';
@@ -34,6 +36,7 @@ export function CategorySelect({
   value,
   onChange,
   onCategoryCreated,
+  compact = false,
 }: CategorySelectProps) {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [name, setName] = useState('');
@@ -74,7 +77,13 @@ export function CategorySelect({
   }
 
   return (
-    <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+    <div
+      className={
+        compact
+          ? 'flex flex-col gap-2'
+          : 'flex flex-col gap-2 sm:flex-row sm:items-end'
+      }
+    >
       <div className="min-w-0 flex-1">
         <Select
           label="カテゴリ"
@@ -83,17 +92,19 @@ export function CategorySelect({
           options={options}
         />
       </div>
-      <Button
-        type="button"
-        variant="secondary"
-        size="md"
-        onClick={() => setDialogOpen(true)}
-      >
-        <span className="inline-flex items-center gap-1.5">
-          <Plus size={15} aria-hidden="true" />
-          <span>新規カテゴリ</span>
-        </span>
-      </Button>
+      <div className={compact ? 'flex justify-end' : 'shrink-0'}>
+        <Button
+          type="button"
+          variant={compact ? 'ghost' : 'secondary'}
+          size={compact ? 'sm' : 'md'}
+          onClick={() => setDialogOpen(true)}
+        >
+          <span className="inline-flex items-center gap-1.5">
+            <Plus size={14} aria-hidden="true" />
+            <span>新規カテゴリ</span>
+          </span>
+        </Button>
+      </div>
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent

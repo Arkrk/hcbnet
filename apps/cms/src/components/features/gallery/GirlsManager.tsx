@@ -2,18 +2,11 @@
 
 import { useMemo, useState, useTransition } from 'react';
 import type { AnimeGirl, SeasonCour } from '@hcbnet/types';
-import {
-  ArrowDown,
-  ArrowUp,
-  Award,
-  Edit2,
-  Plus,
-  Trash,
-} from 'reicon-react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { ArrowDown, ArrowUp, Award, Edit2, Plus } from 'reicon-react';
 import { Alert } from '@/components/arc/alert/alert';
 import { Badge } from '@/components/arc/badge/badge';
 import { Button } from '@/components/arc/button/button';
-import { ConfirmMorph } from '@/components/arc/confirm-morph/confirm-morph';
 import { Dialog, DialogContent } from '@/components/arc/dialog/dialog';
 import { EmptyState } from '@/components/arc/empty-state/empty-state';
 import { Input } from '@/components/arc/input/input';
@@ -22,14 +15,18 @@ import { useToastStack } from '@/components/arc/toast-stack/toast-stack';
 import { DynamicRichEditor } from '@/components/editor/DynamicRichEditor';
 import { ImageUploadField } from '@/components/features/media/ImageUploadField';
 import {
+  ContentPageShell,
+  contentPageShellStyles,
+  createListRowMotion,
+  type ContentTabItem,
+} from '@/components/layout/ContentPageShell';
+import { DeleteConfirmButton } from '@/components/layout/DeleteConfirmButton';
+import {
   deleteAnimeGirlAction,
   reorderAnimeGirlsAction,
   saveAnimeGirlAction,
 } from '@/lib/cms/actions';
-import {
-  formatSeasonLabel,
-  SEASON_COUR_OPTIONS,
-} from '@/lib/cms/types';
+import { formatSeasonLabel, SEASON_COUR_OPTIONS } from '@/lib/cms/types';
 
 export interface GirlsManagerProps {
   initialItems: AnimeGirl[];
@@ -38,9 +35,9 @@ export interface GirlsManagerProps {
 const COUR_ORDER: SeasonCour[] = ['autumn', 'summer', 'spring', 'winter'];
 
 /**
- * 現在の年月からデフォルトのアニメクールを算出する。
+ * クライアント操作時に現在の年月からデフォルトのアニメクールを算出する。
  *
- * @returns 現在の年とクール
+ * @returns 現在の西暦年とクール識別子
  */
 function getCurrentSeason(): { year: number; cour: SeasonCour } {
   const now = new Date();
@@ -57,33 +54,55 @@ function getCurrentSeason(): { year: number; cour: SeasonCour } {
 }
 
 /**
+ * 検索キーワードが対象キャラクター名・作品名・紹介文に一致するかを判定する。
+ *
+ * @param item 判定対象のキャラクター
+ * @param normalizedQuery 小文字化・前後空白除去済みの検索語
+ * @returns 一致する場合は `true`
+ */
+function matchesGirlQuery(item: AnimeGirl, normalizedQuery: string): boolean {
+  if (!normalizedQuery) {
+    return true;
+  }
+  return (
+    item.character_name.toLowerCase().includes(normalizedQuery) ||
+    item.anime_title.toLowerCase().includes(normalizedQuery) ||
+    item.description_md.toLowerCase().includes(normalizedQuery)
+  );
+}
+
+/**
  * Girls（クール別アニメキャラクター紹介・1クール最大4人）の管理コンポーネント。
- * クール絞り込み、枠数インジケーター、追加・編集ダイアログ、R2 画像設定、Markdown 紹介文、並び替えを提供する。
+ * 全ページ共通のスリムヘッダー、クール切替タブ、検索、枠数インジケーター、
+ * フラットなディバイダ行リスト、および削除確認ボタンを提供する。
  *
  * @param props サーバー側で取得した初期キャラクター一覧
  * @returns Girls 管理 UI の JSX 要素
  */
 export function GirlsManager({ initialItems }: GirlsManagerProps) {
-  const defaultSeason = getCurrentSeason();
   const [items, setItems] = useState<AnimeGirl[]>(initialItems);
+  const [search, setSearch] = useState('');
   const [selectedSeasonKey, setSelectedSeasonKey] = useState<string>('all');
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<AnimeGirl | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+  const reduce = useReducedMotion() ?? false;
   const { toast } = useToastStack();
 
-  // フォーム状態
-  const [seasonYear, setSeasonYear] = useState(String(defaultSeason.year));
-  const [seasonCour, setSeasonCour] = useState<SeasonCour>(defaultSeason.cour);
+  // フォーム状態（初回レンダーはサーバー安全な固定初期値とし、ダイアログ起動時に現在クールを反映）
+  const [seasonYear, setSeasonYear] = useState('2026');
+  const [seasonCour, setSeasonCour] = useState<SeasonCour>('spring');
   const [characterName, setCharacterName] = useState('');
   const [animeTitle, setAnimeTitle] = useState('');
   const [imageUrl, setImageUrl] = useState('');
   const [descriptionMd, setDescriptionMd] = useState('');
 
-  // 登録済みクール一覧（年降順・クール降順）
-  const seasonGroups = useMemo(() => {
+  const normalizedQuery = search.trim().toLowerCase();
+
+  // 全登録クール一覧（タブ定義の基準・年降順＆クール降順）
+  const allSeasons = useMemo(() => {
     const map = new Map<
       string,
       { key: string; year: number; cour: SeasonCour; items: AnimeGirl[] }
@@ -114,29 +133,73 @@ export function GirlsManager({ initialItems }: GirlsManagerProps) {
       });
   }, [items]);
 
-  const visibleGroups = useMemo(() => {
-    if (selectedSeasonKey === 'all') {
-      return seasonGroups;
-    }
-    return seasonGroups.filter((group) => group.key === selectedSeasonKey);
-  }, [seasonGroups, selectedSeasonKey]);
+  // 検索条件を適用したクール別グループ
+  const filteredGroupsByQuery = useMemo(
+    () =>
+      allSeasons.map((group) => ({
+        ...group,
+        matchedItems: group.items.filter((item) =>
+          matchesGirlQuery(item, normalizedQuery),
+        ),
+      })),
+    [allSeasons, normalizedQuery],
+  );
 
-  const seasonFilterOptions = [
-    { value: 'all', label: `すべてのクール（${items.length} 人）` },
-    ...seasonGroups.map((group) => ({
-      value: group.key,
-      label: `${formatSeasonLabel(group.year, group.cour)}（${group.items.length} / 4）`,
-    })),
-  ];
+  const totalMatchedCount = useMemo(
+    () =>
+      filteredGroupsByQuery.reduce(
+        (sum, group) => sum + group.matchedItems.length,
+        0,
+      ),
+    [filteredGroupsByQuery],
+  );
+
+  // クール切替タブ一覧
+  const tabs: ContentTabItem[] = useMemo(
+    () => [
+      { value: 'all', label: 'すべてのクール', count: totalMatchedCount },
+      ...filteredGroupsByQuery.map((group) => ({
+        value: group.key,
+        label: formatSeasonLabel(group.year, group.cour),
+        count: group.matchedItems.length,
+      })),
+    ],
+    [filteredGroupsByQuery, totalMatchedCount],
+  );
+
+  const resolvedSeasonKey = tabs.some((tab) => tab.value === selectedSeasonKey)
+    ? selectedSeasonKey
+    : 'all';
+
+  const visibleGroups = useMemo(() => {
+    const scoped =
+      resolvedSeasonKey === 'all'
+        ? filteredGroupsByQuery
+        : filteredGroupsByQuery.filter((group) => group.key === resolvedSeasonKey);
+    return scoped.filter((group) => group.matchedItems.length > 0);
+  }, [filteredGroupsByQuery, resolvedSeasonKey]);
+
+  const activeSeasonMeta = useMemo(
+    () =>
+      resolvedSeasonKey === 'all'
+        ? null
+        : allSeasons.find((group) => group.key === resolvedSeasonKey) ?? null,
+    [allSeasons, resolvedSeasonKey],
+  );
 
   /**
-   * 新規登録ダイアログを開く（指定クールがあれば初期セットする）。
+   * 新規登録ダイアログを開く（指定クールまたは表示中クールがあれば初期セットする）。
+   *
+   * @param preset 初期設定する年・クール（任意）
    */
   function openCreateDialog(preset?: { year: number; cour: SeasonCour }) {
+    const fallback = activeSeasonMeta
+      ? { year: activeSeasonMeta.year, cour: activeSeasonMeta.cour }
+      : getCurrentSeason();
     setEditing(null);
     setFormError(null);
-    setSeasonYear(String(preset?.year ?? defaultSeason.year));
-    setSeasonCour(preset?.cour ?? defaultSeason.cour);
+    setSeasonYear(String(preset?.year ?? fallback.year));
+    setSeasonCour(preset?.cour ?? fallback.cour);
     setCharacterName('');
     setAnimeTitle('');
     setImageUrl('');
@@ -146,6 +209,8 @@ export function GirlsManager({ initialItems }: GirlsManagerProps) {
 
   /**
    * 既存キャラクターの編集ダイアログを開く。
+   *
+   * @param girl 編集対象のキャラクター
    */
   function openEditDialog(girl: AnimeGirl) {
     setEditing(girl);
@@ -161,6 +226,8 @@ export function GirlsManager({ initialItems }: GirlsManagerProps) {
 
   /**
    * フォーム送信によりキャラクターを作成または更新する。
+   *
+   * @param event フォーム送信イベント
    */
   function handleSave(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -212,6 +279,8 @@ export function GirlsManager({ initialItems }: GirlsManagerProps) {
 
   /**
    * 指定キャラクターを削除する。
+   *
+   * @param girl 削除対象のキャラクター
    */
   async function handleDelete(girl: AnimeGirl) {
     setError(null);
@@ -229,6 +298,10 @@ export function GirlsManager({ initialItems }: GirlsManagerProps) {
 
   /**
    * 同一クール内でのキャラクター表示順を上下に1つ入れ替えて DB に反映する。
+   *
+   * @param groupItems クール内の全キャラクター一覧
+   * @param index 対象インデックス
+   * @param direction 移動方向（`-1`: 上、 `1`: 下）
    */
   function handleMoveInSeason(
     groupItems: AnimeGirl[],
@@ -271,203 +344,211 @@ export function GirlsManager({ initialItems }: GirlsManagerProps) {
     });
   }
 
+  const canReorder = !normalizedQuery;
+  const rowMotion = createListRowMotion(reduce);
+
   return (
-    <div className="flex flex-col gap-6">
-      {error ? (
-        <Alert tone="danger" title="操作エラー" onDismiss={() => setError(null)}>
-          {error}
-        </Alert>
-      ) : null}
-
-      {/* 上部ツールバー */}
-      <div className="flex flex-col gap-3 rounded-[var(--radius-surface)] border border-(--border) bg-(--surface) p-4 sm:flex-row sm:items-end sm:justify-between">
-        <div className="w-full sm:max-w-xs">
-          <Select
-            label="表示するアニメクール"
-            value={selectedSeasonKey}
-            onValueChange={setSelectedSeasonKey}
-            options={seasonFilterOptions}
+    <>
+      <ContentPageShell
+        title="Girls"
+        searchValue={search}
+        onSearchChange={setSearch}
+        searchPlaceholder="キャラ名・作品名で検索..."
+        searchAriaLabel="キャラクターを検索"
+        primaryAction={{
+          label: 'キャラクターを追加',
+          icon: <Plus size={15} aria-hidden="true" />,
+          onClick: () => openCreateDialog(),
+        }}
+        tabs={tabs}
+        activeTab={resolvedSeasonKey}
+        onTabChange={setSelectedSeasonKey}
+        tabsAriaLabel="アニメクールタブ"
+        alert={
+          error ? (
+            <Alert tone="danger" title="操作エラー" onDismiss={() => setError(null)}>
+              {error}
+            </Alert>
+          ) : null
+        }
+      >
+        {visibleGroups.length === 0 ? (
+          <EmptyState
+            title={
+              items.length === 0
+                ? 'キャラクターがまだ登録されていません'
+                : '条件に一致するキャラクターがありません'
+            }
+            description={
+              items.length === 0
+                ? 'クールごとにお気に入りのアニメキャラクターを最大4人まで登録できます。'
+                : '検索キーワードや選択中のクールタブを変更してお試しください。'
+            }
+            icon={<Award size={24} aria-hidden="true" />}
+            action={
+              items.length === 0 ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => openCreateDialog()}
+                >
+                  <Plus size={15} aria-hidden="true" />
+                  <span>最初のキャラクターを登録</span>
+                </Button>
+              ) : undefined
+            }
           />
-        </div>
-        <Button
-          type="button"
-          variant="primary"
-          size="md"
-          onClick={() => openCreateDialog()}
-        >
-          <span className="inline-flex items-center gap-1.5">
-            <Plus size={16} aria-hidden="true" />
-            <span>キャラクターを追加</span>
-          </span>
-        </Button>
-      </div>
+        ) : (
+          <div className="flex flex-col gap-6">
+            {visibleGroups.map((group) => {
+              const isFull = group.items.length >= 4;
+              return (
+                <section key={group.key} className="flex flex-col gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pb-1">
+                    <div className="flex items-center gap-2">
+                      <h2
+                        className="text-(--foreground)"
+                        style={{
+                          fontFamily: 'var(--font-display)',
+                          fontSize: 'var(--text-base)',
+                          fontWeight: 500,
+                        }}
+                      >
+                        {formatSeasonLabel(group.year, group.cour)}
+                      </h2>
+                      <Badge size="sm" tone={isFull ? 'info' : 'neutral'}>
+                        <span className="tabular-nums">
+                          {group.items.length} / 4 人
+                        </span>
+                      </Badge>
+                    </div>
 
-      {/* クール別一覧 */}
-      {visibleGroups.length === 0 ? (
-        <EmptyState
-          title="キャラクターがまだ登録されていません"
-          description="クールごとにお気に入りのアニメキャラクターを最大4人まで登録できます。"
-          icon={<Award size={24} aria-hidden="true" />}
-          action={
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={() => openCreateDialog()}
-            >
-              最初のキャラクターを登録
-            </Button>
-          }
-        />
-      ) : (
-        <div className="flex flex-col gap-6">
-          {visibleGroups.map((group) => {
-            const isFull = group.items.length >= 4;
-            return (
-              <section
-                key={group.key}
-                className="flex flex-col gap-4 rounded-[var(--radius-surface)] border border-(--border) bg-(--surface) p-5"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-(--border-subtle) pb-3">
-                  <div className="flex items-center gap-2.5">
-                    <h2
-                      className="text-(--foreground)"
-                      style={{
-                        fontFamily: 'var(--font-display)',
-                        fontSize: 'var(--text-xl)',
-                        fontWeight: 500,
-                      }}
-                    >
-                      {formatSeasonLabel(group.year, group.cour)}
-                    </h2>
-                    <Badge tone={isFull ? 'info' : 'neutral'}>
-                      <span className="tabular-nums">{group.items.length} / 4 人</span>
-                    </Badge>
-                  </div>
-
-                  {!isFull ? (
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      onClick={() =>
-                        openCreateDialog({ year: group.year, cour: group.cour })
-                      }
-                    >
-                      <span className="inline-flex items-center gap-1.5">
+                    {!isFull ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() =>
+                          openCreateDialog({ year: group.year, cour: group.cour })
+                        }
+                      >
                         <Plus size={14} aria-hidden="true" />
                         <span>このクールに追加</span>
-                      </span>
-                    </Button>
-                  ) : null}
-                </div>
+                      </Button>
+                    ) : null}
+                  </div>
 
-                <div className="grid gap-4 sm:grid-cols-2">
-                  {group.items.map((girl, index) => (
-                    <article
-                      key={girl.id}
-                      className="flex flex-col overflow-hidden rounded-[var(--radius-panel)] border border-(--border) bg-(--background) p-2"
-                    >
-                      <div className="aspect-[16/10] w-full overflow-hidden rounded-[calc(var(--radius-panel)-8px)] bg-(--surface-muted)">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={girl.image_url}
-                          alt={girl.character_name}
-                          loading="lazy"
-                          className="h-full w-full object-cover"
-                        />
-                      </div>
+                  <ul
+                    className={contentPageShellStyles.list}
+                    aria-label={`${formatSeasonLabel(group.year, group.cour)} のキャラクター一覧`}
+                  >
+                    <AnimatePresence initial={false}>
+                      {group.matchedItems.map((girl, index) => (
+                        <motion.li
+                          key={girl.id}
+                          className={contentPageShellStyles.listRow}
+                          {...rowMotion}
+                        >
+                          <div className={contentPageShellStyles.listRowMediaInner}>
+                            <div className="h-11 w-16 shrink-0 overflow-hidden rounded-[8px] border border-(--border-subtle) bg-(--surface-muted)">
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img
+                                src={girl.image_url}
+                                alt={girl.character_name}
+                                loading="lazy"
+                                className="h-full w-full object-cover"
+                              />
+                            </div>
 
-                      <div className="flex flex-1 flex-col justify-between gap-3 p-3">
-                        <div className="space-y-1">
-                          <div className="flex items-center justify-between gap-2">
-                            <h3
-                              className="truncate text-(--foreground)"
-                              style={{ fontSize: 'var(--text-base)', fontWeight: 500 }}
-                            >
-                              {girl.character_name}
-                            </h3>
-                            <span
-                              className="shrink-0 tabular-nums text-(--text-muted)"
-                              style={{ fontSize: 'var(--text-xs)' }}
-                            >
-                              #{index + 1}
-                            </span>
-                          </div>
-                          <p
-                            className="truncate text-(--text-secondary)"
-                            style={{ fontSize: 'var(--text-xs)' }}
-                          >
-                            {girl.anime_title}
-                          </p>
-                          {girl.description_md ? (
-                            <p
-                              className="line-clamp-2 pt-1 text-(--text-muted)"
-                              style={{ fontSize: 'var(--text-xs)' }}
-                            >
-                              {girl.description_md}
-                            </p>
-                          ) : null}
-                        </div>
+                            <div className="min-w-0 space-y-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span
+                                  className="tabular-nums text-(--text-muted)"
+                                  style={{ fontSize: 'var(--text-xs)' }}
+                                >
+                                  #{girl.sort_order + 1}
+                                </span>
+                                <span
+                                  className="truncate text-(--foreground)"
+                                  style={{
+                                    fontSize: 'var(--text-sm)',
+                                    fontWeight: 500,
+                                  }}
+                                >
+                                  {girl.character_name}
+                                </span>
+                                <span
+                                  className="truncate text-(--text-secondary)"
+                                  style={{ fontSize: 'var(--text-xs)' }}
+                                >
+                                  {girl.anime_title}
+                                </span>
+                              </div>
 
-                        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-(--border-subtle) pt-3">
-                          <div className="flex items-center gap-1">
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              aria-label="前へ移動"
-                              disabled={index === 0 || isPending}
-                              onClick={() => handleMoveInSeason(group.items, index, -1)}
-                            >
-                              <ArrowUp size={14} aria-hidden="true" />
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              aria-label="後ろへ移動"
-                              disabled={index === group.items.length - 1 || isPending}
-                              onClick={() => handleMoveInSeason(group.items, index, 1)}
-                            >
-                              <ArrowDown size={14} aria-hidden="true" />
-                            </Button>
-                          </div>
+                              {girl.description_md ? (
+                                <div className={contentPageShellStyles.rowMeta}>
+                                  <span className="max-w-[52ch] truncate">
+                                    {girl.description_md}
+                                  </span>
+                                </div>
+                              ) : null}
+                            </div>
 
-                          <div className="flex items-center gap-2">
-                            <Button
-                              type="button"
-                              variant="secondary"
-                              size="sm"
-                              onClick={() => openEditDialog(girl)}
-                            >
-                              <span className="inline-flex items-center gap-1.5">
+                            <div className={contentPageShellStyles.rowActions}>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon-sm"
+                                aria-label="前へ移動"
+                                disabled={!canReorder || index === 0 || isPending}
+                                onClick={() =>
+                                  handleMoveInSeason(group.items, index, -1)
+                                }
+                              >
+                                <ArrowUp size={14} aria-hidden="true" />
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon-sm"
+                                aria-label="後ろへ移動"
+                                disabled={
+                                  !canReorder ||
+                                  index === group.items.length - 1 ||
+                                  isPending
+                                }
+                                onClick={() =>
+                                  handleMoveInSeason(group.items, index, 1)
+                                }
+                              >
+                                <ArrowDown size={14} aria-hidden="true" />
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                onClick={() => openEditDialog(girl)}
+                              >
                                 <Edit2 size={14} aria-hidden="true" />
                                 <span>編集</span>
-                              </span>
-                            </Button>
-                            <ConfirmMorph
-                              label="削除"
-                              icon={<Trash size={14} aria-hidden="true" />}
-                              prompt="削除しますか？"
-                              confirmLabel="削除"
-                              cancelLabel="やめる"
-                              pendingLabel="削除中"
-                              doneLabel="削除済み"
-                              errorLabel="失敗"
-                              onConfirm={() => handleDelete(girl)}
-                            />
+                              </Button>
+                              <DeleteConfirmButton
+                                confirmTitle={`「${girl.character_name}」を削除しますか？`}
+                                onConfirm={() => handleDelete(girl)}
+                              />
+                            </div>
                           </div>
-                        </div>
-                      </div>
-                    </article>
-                  ))}
-                </div>
-              </section>
-            );
-          })}
-        </div>
-      )}
+                        </motion.li>
+                      ))}
+                    </AnimatePresence>
+                  </ul>
+                </section>
+              );
+            })}
+          </div>
+        )}
+      </ContentPageShell>
 
       {/* 追加・編集ダイアログ */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
@@ -475,7 +556,10 @@ export function GirlsManager({ initialItems }: GirlsManagerProps) {
           title={editing ? 'キャラクターを編集' : 'キャラクターを追加'}
           description="1クールにつき最大4人まで登録できます。紹介文は Markdown に対応しています。"
         >
-          <form onSubmit={handleSave} className="mt-4 flex max-h-[75vh] flex-col gap-4 overflow-y-auto pr-1">
+          <form
+            onSubmit={handleSave}
+            className="mt-4 flex max-h-[75vh] flex-col gap-4 overflow-y-auto pr-1"
+          >
             {formError ? (
               <Alert tone="danger" title="入力エラー">
                 {formError}
@@ -549,6 +633,6 @@ export function GirlsManager({ initialItems }: GirlsManagerProps) {
           </form>
         </DialogContent>
       </Dialog>
-    </div>
+    </>
   );
 }

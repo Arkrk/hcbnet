@@ -52,7 +52,7 @@ export function ThemeSwitcher() {
           <Button
             key={option.value}
             type="button"
-            size="sm"
+            size="icon-sm"
             variant={active ? 'secondary' : 'ghost'}
             aria-label={`${option.label}テーマ`}
             aria-pressed={active}

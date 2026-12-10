@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { PostForm } from '@/components/features/posts/PostForm';
-import { PageHeader } from '@/components/layout/PageHeader';
 import { getPostById, listCategories } from '@/lib/cms/queries';
 
 export const metadata: Metadata = {
@@ -29,13 +28,5 @@ export default async function EditBlogPage({
     notFound();
   }
 
-  return (
-    <>
-      <PageHeader
-        title="Blog 記事を編集"
-        description={`「${post.title}」の本文・カテゴリ・公開ステータスを編集します。`}
-      />
-      <PostForm type="blog" initialPost={post} categories={categories} />
-    </>
-  );
+  return <PostForm type="blog" initialPost={post} categories={categories} />;
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import type { CSSProperties, FormEvent, KeyboardEvent as ReactKeyboardEvent, ReactNode, RefObject } from 'react';
+import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, ReactNode, RefObject } from 'react';
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { Editor } from '@tiptap/react';
 import {
@@ -583,13 +583,21 @@ export function FloatingSelectionToolbar({
   }
 
   /**
-   * リンク入力フォームの送信を処理する。
+   * リンク入力欄での Enter（確定）および Escape（キャンセル）を処理する。
+   * 親フォーム（`PostForm` 等）へのネスト `<form>` を使わずに送信動作を完結させる。
    *
-   * @param event フォーム送信イベント
+   * @param event キーボードイベント
    */
-  function handleLinkSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    applyLink(false);
+  function handleLinkInputKeyDown(event: ReactKeyboardEvent<HTMLInputElement>) {
+    if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+      event.preventDefault();
+      event.stopPropagation();
+      applyLink(false);
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      closeLinkFace(true);
+    }
   }
 
   const toolbarOpen = Boolean(bar && editor && !hidden);
@@ -764,7 +772,7 @@ export function FloatingSelectionToolbar({
                 reduced={reduced}
                 onSize={onFaceSize}
               >
-                <form className={rteStyles.linkRow} onSubmit={handleLinkSubmit}>
+                <div className={rteStyles.linkRow}>
                   <button
                     type="button"
                     className={rteStyles.tool}
@@ -778,13 +786,7 @@ export function FloatingSelectionToolbar({
                     className={rteStyles.linkInput}
                     value={linkDraft}
                     onChange={(event) => setLinkDraft(event.target.value)}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Escape') {
-                        event.preventDefault();
-                        event.stopPropagation();
-                        closeLinkFace(true);
-                      }
-                    }}
+                    onKeyDown={handleLinkInputKeyDown}
                     placeholder="URL を貼り付けまたは入力"
                     aria-label="リンク先 URL"
                     inputMode="url"
@@ -802,14 +804,15 @@ export function FloatingSelectionToolbar({
                     </button>
                   ) : null}
                   <button
-                    type="submit"
+                    type="button"
                     className={rteStyles.apply}
                     aria-label="リンクを適用"
                     data-ready={Boolean(linkDraft.trim()) || undefined}
+                    onClick={() => applyLink(false)}
                   >
                     <Check size={15} aria-hidden="true" />
                   </button>
-                </form>
+                </div>
               </ToolbarFace>
             )}
           </AnimatePresence>

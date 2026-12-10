@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react';
 import { useEffect, useId, useLayoutEffect, useRef } from 'react';
 import { AnimatePresence, animate, motion, useMotionValue, useReducedMotion } from 'motion/react';
-import type { Transition } from 'motion/react';
+import type { AnimationPlaybackControls, Transition } from 'motion/react';
 import {
   AlertCircle,
   CodeSquare,
@@ -175,6 +175,8 @@ export interface SlashCommandMenuProps {
 
 const POPOVER_WIDTH = 256;
 const POPOVER_MAX_HEIGHT = 320;
+const OPTION_ROW_HEIGHT = 34;
+const PANEL_BODY_PADDING_Y = 12;
 const VIEWPORT_MARGIN = 12;
 const CARET_GAP = 6;
 
@@ -269,14 +271,20 @@ export function SlashCommandMenu({
   const pointerMoveRef = useRef(false);
   const highlightPlacedRef = useRef(false);
   const panelSizedRef = useRef(false);
-
-  const hy = useMotionValue(0);
-  const hh = useMotionValue(0);
-  const panelHeight = useMotionValue<number | 'auto'>('auto');
+  const heightAnimRef = useRef<AnimationPlaybackControls | null>(null);
 
   const open = items.length > 0;
   const safeIndex = Math.min(selectedIndex, Math.max(0, items.length - 1));
   const geometry = computeSlashGeometry(anchor);
+
+  const hy = useMotionValue(0);
+  const hh = useMotionValue(0);
+  // 文字列 "auto" を渡すと Motion が非アニメーション値警告を出すため、初期値から数値で管理する
+  const initialPanelHeight = Math.min(
+    items.length * OPTION_ROW_HEIGHT + PANEL_BODY_PADDING_Y,
+    geometry.maxHeight,
+  );
+  const panelHeight = useMotionValue<number>(initialPanelHeight);
 
   // アクティブ行の変化に合わせてハイライトバーの位置・高さを追従
   useLayoutEffect(() => {
@@ -321,6 +329,8 @@ export function SlashCommandMenu({
   useLayoutEffect(() => {
     if (!open) {
       panelSizedRef.current = false;
+      heightAnimRef.current?.stop();
+      heightAnimRef.current = null;
       return;
     }
     const body = bodyRef.current;
@@ -329,12 +339,21 @@ export function SlashCommandMenu({
     }
     const fit = () => {
       const target = Math.min(body.offsetHeight, geometry.maxHeight);
-      if (!panelSizedRef.current || reduced) {
+      if (target <= 0) {
+        return;
+      }
+      const current = panelHeight.get();
+      if (!panelSizedRef.current || reduced || current <= 0) {
+        heightAnimRef.current?.stop();
         panelHeight.jump(target);
         panelSizedRef.current = true;
         return;
       }
-      animate(panelHeight, target, GROW);
+      if (Math.abs(current - target) < 0.5) {
+        return;
+      }
+      heightAnimRef.current?.stop();
+      heightAnimRef.current = animate(panelHeight, target, GROW);
     };
     fit();
     if (typeof ResizeObserver === 'undefined') {
@@ -342,7 +361,11 @@ export function SlashCommandMenu({
     }
     const observer = new ResizeObserver(fit);
     observer.observe(body);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      heightAnimRef.current?.stop();
+      heightAnimRef.current = null;
+    };
   }, [geometry.maxHeight, open, panelHeight, reduced]);
 
   // 外側クリックでポップオーバーを閉じる

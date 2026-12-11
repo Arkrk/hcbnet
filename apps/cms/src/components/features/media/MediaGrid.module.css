@@ -1,0 +1,296 @@
+/* メディア一覧・メディア選択ダイアログ共通のフォトグリッドスタイル */
+
+.gridWrap {
+  container: media-grid / inline-size;
+  width: 100%;
+  min-width: 0;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+@container media-grid (inline-size >= 30rem) {
+  .grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@container media-grid (inline-size >= 44rem) {
+  .grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@container media-grid (inline-size >= 56rem) {
+  .grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
+@container media-grid (inline-size >= 66rem) {
+  .grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+
+/* 個別メディアタイル */
+.tile {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-muted);
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  transition:
+    border-color var(--duration-fast) var(--ease-standard),
+    background-color var(--duration-fast) var(--ease-standard);
+}
+
+.tile[data-selected='true'] {
+  border-color: var(--accent);
+  background: color-mix(in oklab, var(--accent) 14%, var(--surface-muted));
+}
+
+.tileTrigger {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  overflow: hidden;
+  border-radius: inherit;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.tileImage {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+  -webkit-user-drag: none;
+  transition:
+    transform var(--duration-fast) var(--ease-standard),
+    opacity var(--duration-fast) var(--ease-standard);
+}
+
+.tile[data-selected='true'] .tileImage {
+  transform: scale(0.91);
+  border-radius: calc(var(--radius-control) - 3px);
+}
+
+/* 選択・コピー用の四隅オーバーレイコントロール */
+.overlayBtn {
+  position: absolute;
+  top: 4px;
+  z-index: 2;
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    opacity var(--duration-fast) var(--ease-standard),
+    transform var(--duration-fast) var(--ease-standard);
+}
+
+.selectBtn {
+  left: 4px;
+}
+
+.copyBtn {
+  right: 4px;
+}
+
+/* 複数選択ピッカー用の左上チェック表示（タイル全体ボタンの装飾バッジ） */
+.pickBadge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 2;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--duration-fast) var(--ease-standard);
+}
+
+.selectCircle {
+  display: grid;
+  width: 20px;
+  height: 20px;
+  place-items: center;
+  border-radius: var(--radius-pill);
+  border: 1.5px solid oklch(98% 0 0 / 0.92);
+  background: oklch(14% 0 0 / 0.42);
+  color: oklch(98% 0 0);
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard),
+    transform var(--duration-fast) var(--ease-standard);
+}
+
+.selectBtn[aria-pressed='true'] .selectCircle,
+.tile[data-selected='true'] .pickBadge .selectCircle {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+
+.copyCircle {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  border-radius: var(--radius-pill);
+  background: oklch(14% 0 0 / 0.56);
+  color: oklch(98% 0 0);
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    transform var(--duration-fast) var(--ease-standard);
+}
+
+.copyBtn[data-copied='true'] .copyCircle {
+  background: var(--success);
+  color: oklch(98% 0 0);
+}
+
+/* 選択済みまたは選択モード中は左上のチェックインジケーターを常時表示 */
+.tile[data-selected='true'] .selectBtn,
+.grid[data-selecting='true'] .selectBtn,
+.tile:focus-within .overlayBtn {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.tile[data-selected='true'] .pickBadge,
+.grid[data-selecting='true'] .pickBadge,
+.tile:focus-within .pickBadge {
+  opacity: 1;
+}
+
+/* PC ホバー時のみ左右のオーバーレイボタンおよびピッカー用キャプションを表示 */
+@media (hover: hover) and (pointer: fine) {
+  .tile:hover {
+    border-color: var(--border-strong);
+  }
+
+  .tile[data-selected='true']:hover {
+    border-color: var(--accent);
+  }
+
+  .tile:hover .overlayBtn {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .tile:hover .pickBadge {
+    opacity: 1;
+  }
+
+  .selectBtn:hover .selectCircle {
+    background: oklch(14% 0 0 / 0.65);
+  }
+
+  .selectBtn[aria-pressed='true']:hover .selectCircle {
+    background: var(--accent);
+  }
+
+  .copyBtn:hover .copyCircle {
+    background: oklch(14% 0 0 / 0.8);
+  }
+
+  .copyBtn[data-copied='true']:hover .copyCircle {
+    background: var(--success);
+  }
+
+  .tile[data-mode='pick']:not([data-selected='true']):hover .tileImage {
+    transform: scale(1.03);
+  }
+
+  .tile[data-mode='pick']:hover .pickCaption {
+    opacity: 1;
+  }
+}
+
+.overlayBtn:active {
+  transform: scale(0.94);
+}
+
+/* ピッカーモードのホバー時ファイル名チップ */
+.pickCaption {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  left: 6px;
+  z-index: 2;
+  overflow: hidden;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: oklch(14% 0 0 / 0.72);
+  color: oklch(98% 0 0);
+  font-size: var(--text-xs);
+  font-weight: 400;
+  line-height: 1.4;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--duration-fast) var(--ease-standard);
+}
+
+.tile[data-mode='pick']:focus-within .pickCaption {
+  opacity: 1;
+}
+
+/* タッチ環境ではヒット領域を 44px 相当へ広げる */
+@media (pointer: coarse) {
+  .overlayBtn {
+    width: 40px;
+    height: 40px;
+    top: 2px;
+  }
+
+  .selectBtn {
+    left: 2px;
+  }
+
+  .copyBtn {
+    right: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tile,
+  .tileImage,
+  .overlayBtn,
+  .pickBadge,
+  .selectCircle,
+  .copyCircle,
+  .pickCaption {
+    transition: none;
+  }
+
+  .tile[data-mode='pick']:not([data-selected='true']):hover .tileImage,
+  .overlayBtn:active {
+    transform: none;
+  }
+}

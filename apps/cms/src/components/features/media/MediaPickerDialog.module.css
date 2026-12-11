@@ -1,0 +1,128 @@
+/* メディア選択ダイアログの固定高さ・共通タブバー・複数選択フッター用スタイル */
+
+.dialogWide.dialogWide {
+  display: flex;
+  flex-direction: column;
+  width: min(calc(100dvw - var(--space-8)), 1040px);
+  height: min(calc(100dvh - var(--space-8)), 720px);
+  overflow: hidden;
+}
+
+/* Arc DialogContent の .body を縦フレックス領域にして中身だけスクロールさせる */
+.dialogWide.dialogWide > :last-child {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding-top: 0;
+  overflow: hidden;
+}
+
+.layout {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  gap: var(--space-4);
+}
+
+/* メディアページと同一デザインのプレフィックス選択タブバー */
+.tabsBarWrap {
+  flex: none;
+  margin-inline: calc(var(--space-6) * -1);
+  padding-inline: var(--space-6);
+  border-bottom: 1px solid var(--border);
+}
+
+.toolbarActions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  padding-block: 6px;
+}
+
+.uploadDesktop {
+  display: none;
+}
+
+.uploadMobile {
+  display: inline-flex;
+}
+
+@media (min-width: 640px) {
+  .uploadDesktop {
+    display: inline-flex;
+  }
+
+  .uploadMobile {
+    display: none;
+  }
+}
+
+.scrollArea {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: clip;
+  padding-right: 2px;
+}
+
+.emptyWrap {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-height: 280px;
+}
+
+.skeletonGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+@media (min-width: 640px) {
+  .skeletonGrid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.skeletonTile {
+  aspect-ratio: 16 / 9;
+  border-radius: var(--radius-control);
+  overflow: hidden;
+}
+
+/* 複数選択モード時の固定フッター */
+.pickerFooter {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-inline: calc(var(--space-6) * -1);
+  margin-bottom: calc(var(--space-6) * -1);
+  padding: var(--space-3) var(--space-6);
+  border-top: 1px solid var(--border);
+  background: var(--surface-raised);
+}
+
+.selectionStatus {
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.footerActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.hiddenInput {
+  display: none;
+}

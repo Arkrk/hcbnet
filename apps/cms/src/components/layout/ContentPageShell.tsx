@@ -25,6 +25,21 @@ export interface ContentTabItem {
   count?: number;
 }
 
+export interface ContentTabsBarProps {
+  /** タブ項目一覧 */
+  tabs: ContentTabItem[];
+  /** 現在選択中のタブ値 */
+  activeTab: string;
+  /** タブ切替時のコールバック */
+  onTabChange: (nextTab: string) => void;
+  /** タブリストのアクセシブル名 */
+  ariaLabel?: string;
+  /** タブバー右端に配置する操作スロット（任意） */
+  trailing?: ReactNode;
+  /** 外枠コンテナの追加クラス名（任意） */
+  className?: string;
+}
+
 export interface ContentPrimaryAction {
   /** デスクトップ表示ラベルおよびモバイルのアクセシブル名 */
   label: string;
@@ -63,6 +78,8 @@ export interface ContentPageShellProps {
   tabsTrailing?: ReactNode;
   /** 本文先頭のエラーバナー等 */
   alert?: ReactNode;
+  /** スクロール領域の外（ページフレーム内下部等）に重ねて表示するフローティング UI スロット */
+  floatingOverlay?: ReactNode;
   /** タブパネル内の本文（一覧や空状態） */
   children: ReactNode;
 }
@@ -136,6 +153,91 @@ export function createListRowMotion(reduce: boolean) {
 }
 
 /**
+ * コンテンツ一覧ページと同一スタイル・件数ロール・下線インジケーターを持つ単独タブバーコンポーネント。
+ * メディア選択ダイアログ等、ページシェル外でも同一のプレフィックス切替タブを再利用するために使用する。
+ *
+ * @param props タブ定義・現在値・変更ハンドラ・右端スロット
+ * @returns タブバー JSX 要素
+ */
+export function ContentTabsBar({
+  tabs,
+  activeTab,
+  onTabChange,
+  ariaLabel = '絞り込みタブ',
+  trailing,
+  className,
+}: ContentTabsBarProps) {
+  const uid = useId();
+  const reduce = useReducedMotion() ?? false;
+  const tabListRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const list = tabListRef.current;
+    const tab = list?.querySelector<HTMLElement>(
+      '[role="tab"][data-state="active"]',
+    );
+    if (!list || !tab) {
+      return;
+    }
+    const start = tab.offsetLeft - 12;
+    const end = tab.offsetLeft + tab.offsetWidth + 12 - list.clientWidth;
+    const behavior: ScrollBehavior = reduce ? 'auto' : 'smooth';
+    if (list.scrollLeft > start) {
+      list.scrollTo({ left: start, behavior });
+    } else if (list.scrollLeft < end) {
+      list.scrollTo({ left: end, behavior });
+    }
+  }, [activeTab, reduce]);
+
+  return (
+    <TabsPrimitive.Root
+      value={activeTab}
+      onValueChange={onTabChange}
+      className={className}
+    >
+      <div className={styles.tabsInner}>
+        <LayoutGroup id={uid}>
+          <TabsPrimitive.List asChild aria-label={ariaLabel}>
+            <motion.div
+              ref={tabListRef}
+              layoutScroll
+              className={styles.tabs}
+            >
+              {tabs.map((tab) => (
+                <TabsPrimitive.Trigger
+                  key={tab.value}
+                  value={tab.value}
+                  className={styles.tab}
+                >
+                  <span className={styles.tabLabel}>{tab.label}</span>
+                  {typeof tab.count === 'number' ? (
+                    <span className={styles.count}>
+                      <AnimatedCounter value={tab.count} />
+                    </span>
+                  ) : null}
+                  {activeTab === tab.value ? (
+                    <motion.span
+                      className={styles.indicator}
+                      layoutId="indicator"
+                      layoutDependency={activeTab}
+                      transition={reduce ? still : motionTokens.spring.morph}
+                      aria-hidden="true"
+                    />
+                  ) : null}
+                </TabsPrimitive.Trigger>
+              ))}
+            </motion.div>
+          </TabsPrimitive.List>
+        </LayoutGroup>
+        {trailing ? (
+          <div className={styles.tabsTrailing}>{trailing}</div>
+        ) : null}
+      </div>
+    </TabsPrimitive.Root>
+  );
+}
+
+/**
  * 各コンテンツ一覧ページ（Blog / Diary / Works / Gadgets / Girls / Media）向けの統合シェル。
  * 記事エディタと共通のスリムトップヘッダーバー（`CmsPageHeader`）、
  * デスクトップ検索入力／モバイル検索アイコントグル＋作成ボタン、
@@ -158,6 +260,7 @@ export function ContentPageShell({
   tabsAriaLabel = `${title} の絞り込みタブ`,
   tabsTrailing,
   alert,
+  floatingOverlay,
   children,
 }: ContentPageShellProps) {
   const uid = useId();
@@ -479,6 +582,9 @@ export function ContentPageShell({
             </AnimatePresence>
           </div>
         </div>
+
+        {/* ページ下部等のフローティングオーバーレイスロット */}
+        {floatingOverlay}
       </section>
     </TabsPrimitive.Root>
   );

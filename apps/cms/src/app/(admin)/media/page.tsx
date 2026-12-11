@@ -18,7 +18,7 @@ export default async function MediaPage() {
   let initialError: string | null = null;
 
   try {
-    initialData = await listR2Objects({ maxKeys: 48 });
+    initialData = await listR2Objects({ maxKeys: 60 });
   } catch (error) {
     initialError =
       error instanceof Error

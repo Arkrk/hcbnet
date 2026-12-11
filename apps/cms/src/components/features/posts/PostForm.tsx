@@ -29,6 +29,7 @@ import { EditorModeSwitch } from '@/components/editor/EditorModeSwitch';
 import { deletePostAction, savePostAction } from '@/lib/cms/actions';
 import { generateSlugFromTitle } from '@/lib/cms/slug';
 import { POST_TYPE_META } from '@/lib/cms/types';
+import { getPostMediaFolder } from '@/lib/media/folders';
 import { PostEditorHeader } from './PostEditorHeader';
 import styles from './PostEditorWorkspace.module.css';
 import { PostSettingsPane } from './PostSettingsPane';
@@ -121,6 +122,7 @@ export function PostForm({
   const router = useRouter();
   const { toast } = useToastStack();
   const meta = POST_TYPE_META[type];
+  const mediaFolder = getPostMediaFolder(type);
   const isEdit = Boolean(initialPost);
   const settingsPaneId = useId();
 
@@ -479,7 +481,7 @@ export function PostForm({
                 label="本文"
                 value={contentMd}
                 onChange={handleContentChange}
-                mediaFolder={type}
+                mediaFolder={mediaFolder}
                 mode={mode}
                 onModeChange={setMode}
                 hideHeader

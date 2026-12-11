@@ -5,12 +5,23 @@ import type { Category, PostStatus, PostType, Tag } from '@hcbnet/types';
 import { Gallery, Trash, X } from 'reicon-react';
 import { Badge } from '@/components/arc/badge/badge';
 import { Button } from '@/components/arc/button/button';
+import {
+  FileDropzone,
+  type FileDropzoneItem,
+} from '@/components/arc/file-dropzone/file-dropzone';
 import { Input } from '@/components/arc/input/input';
 import SegmentedControl from '@/components/arc/segmented-control/segmented-control';
 import { Textarea } from '@/components/arc/textarea/textarea';
+import { useToastStack } from '@/components/arc/toast-stack/toast-stack';
 import { MediaPickerDialog } from '@/components/features/media/MediaPickerDialog';
 import { DeleteConfirmButton } from '@/components/layout/DeleteConfirmButton';
 import { formatDateTimeJa } from '@/lib/cms/types';
+import {
+  CLIENT_MAX_MEDIA_FILE_SIZE_BYTES,
+  getPostMediaFolder,
+  MEDIA_FILE_ACCEPT,
+  uploadMediaFile,
+} from '@/lib/media/folders';
 import { CategorySelect } from './CategorySelect';
 import styles from './PostEditorWorkspace.module.css';
 import { TechStackTagInput } from './TechStackTagInput';
@@ -89,8 +100,56 @@ export function PostSettingsPane({
 }: PostSettingsPaneProps) {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [showUrlField, setShowUrlField] = useState(false);
+  const { toast } = useToastStack();
 
   const isPublished = status === 'published';
+  const coverFolder = getPostMediaFolder(type);
+
+  /**
+   * FileDropzone へのドラッグ＆ドロップ（またはペースト）で渡された画像を
+   * 投稿種別に応じたプレフィックス（`blog` / `diary` / `works`）へアップロードし、カバー画像へ設定する。
+   *
+   * @param item アップロード対象アイテム
+   * @param options 進捗通知コールバックおよび AbortSignal
+   */
+  async function handleCoverUpload(
+    item: FileDropzoneItem,
+    options: { onProgress: (percent: number) => void; signal: AbortSignal },
+  ) {
+    if (!item.file) {
+      throw new Error('ファイルが見つかりません。');
+    }
+
+    options.onProgress(20);
+    const uploaded = await uploadMediaFile(item.file, coverFolder, {
+      signal: options.signal,
+    });
+    options.onProgress(100);
+    onCoverImageUrlChange(uploaded.url);
+    toast({
+      type: 'success',
+      title: 'カバー画像をアップロードしました',
+      description: uploaded.key,
+    });
+  }
+
+  /**
+   * FileDropzone のトリガーボタンをクリック（またはキーボード操作）した際に
+   * OS のファイル選択ダイアログではなくメディア選択ダイアログを開く。
+   *
+   * @param event キャプチャフェーズのクリックイベント
+   */
+  function handleCoverDropzoneClickCapture(
+    event: React.MouseEvent<HTMLDivElement>,
+  ) {
+    const target = event.target as HTMLElement | null;
+    const triggerButton = target?.closest('button');
+    if (triggerButton && !triggerButton.closest('ul')) {
+      event.preventDefault();
+      event.stopPropagation();
+      setPickerOpen(true);
+    }
+  }
 
   return (
     <>
@@ -165,14 +224,22 @@ export function PostSettingsPane({
                   </div>
                 </div>
               ) : (
-                <button
-                  type="button"
-                  className={styles.coverDropButton}
-                  onClick={() => setPickerOpen(true)}
+                <div
+                  className={styles.coverDropzoneWrap}
+                  onClickCapture={handleCoverDropzoneClickCapture}
                 >
-                  <Gallery size={18} aria-hidden="true" />
-                  <span>カバー画像を追加</span>
-                </button>
+                  <FileDropzone
+                    accept={MEDIA_FILE_ACCEPT}
+                    multiple={false}
+                    maxFiles={1}
+                    maxSize={CLIENT_MAX_MEDIA_FILE_SIZE_BYTES}
+                    label="カバー画像を追加"
+                    description="クリックで選択、または画像をドロップ"
+                    note={`保存先: ${coverFolder}/`}
+                    dropLabel="ここにドロップしてアップロード"
+                    onUpload={handleCoverUpload}
+                  />
+                </div>
               )}
 
               {showUrlField ? (
@@ -285,8 +352,8 @@ export function PostSettingsPane({
         open={pickerOpen}
         onOpenChange={setPickerOpen}
         onSelect={(url) => onCoverImageUrlChange(url)}
-        folder="covers"
-        title="カバー画像を選択・アップロード"
+        folder={coverFolder}
+        title="カバー画像を選択"
       />
     </>
   );

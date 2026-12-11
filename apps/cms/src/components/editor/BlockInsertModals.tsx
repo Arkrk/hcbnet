@@ -33,6 +33,7 @@ export interface BlockInsertModalsProps {
   onInsertInlineLink: (url: string, text: string) => void;
   onInsertFootnote: (id: string, noteText: string) => void;
   onInsertImage: (url: string, alt: string) => void;
+  onInsertImages?: (images: Array<{ url: string; alt: string }>) => void;
   suggestedFootnoteId?: string;
   mediaFolder?: string;
 }
@@ -60,8 +61,9 @@ export function BlockInsertModals({
   onInsertInlineLink,
   onInsertFootnote,
   onInsertImage,
+  onInsertImages,
   suggestedFootnoteId = '1',
-  mediaFolder = 'uploads',
+  mediaFolder = 'blog',
 }: BlockInsertModalsProps) {
   // Callout 用
   const [calloutVariant, setCalloutVariant] = useState<CalloutVariant>('note');
@@ -535,7 +537,7 @@ export function BlockInsertModals({
         </DialogContent>
       </Dialog>
 
-      {/* R2 画像選択・アップロードモーダル */}
+      {/* R2 画像選択・アップロードモーダル（本文挿入時は複数選択に対応） */}
       <MediaPickerDialog
         open={activeModal === 'image'}
         onOpenChange={(open) => {
@@ -543,9 +545,23 @@ export function BlockInsertModals({
         }}
         folder={mediaFolder}
         title="記事へ画像を挿入"
+        multiple
         onSelect={(url, key) => {
           const fallbackAlt = key?.split('/').pop()?.replace(/\.[^.]+$/, '') ?? '画像';
           onInsertImage(url, fallbackAlt);
+        }}
+        onSelectMultiple={(selectedItems) => {
+          const images = selectedItems.map((entry) => ({
+            url: entry.url,
+            alt: entry.key.split('/').pop()?.replace(/\.[^.]+$/, '') ?? '画像',
+          }));
+          if (onInsertImages) {
+            onInsertImages(images);
+          } else {
+            for (const image of images) {
+              onInsertImage(image.url, image.alt);
+            }
+          }
         }}
       />
     </>

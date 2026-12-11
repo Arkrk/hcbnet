@@ -1,5 +1,7 @@
 import {
+  CopyObjectCommand,
   DeleteObjectCommand,
+  DeleteObjectsCommand,
   ListObjectsV2Command,
   PutObjectCommand,
   S3Client,
@@ -30,6 +32,17 @@ export interface R2Config {
   secretAccessKey: string;
   bucketName: string;
   publicUrl: string;
+}
+
+export interface MovedR2Object {
+  fromKey: string;
+  key: string;
+  url: string;
+}
+
+export interface MoveR2ObjectsResult {
+  moved: MovedR2Object[];
+  skipped: string[];
 }
 
 let cachedR2Client: S3Client | null = null;
@@ -160,6 +173,30 @@ export function generateR2ObjectKey(
 }
 
 /**
+ * 既存 R2 オブジェクトキーの先頭プレフィックスを指定フォルダへ差し替えた移動先キーを生成する。
+ *
+ * @param sourceKey 移動元のオブジェクトキー
+ * @param targetFolder 移動先の単一フォルダ名
+ * @returns 移動後のオブジェクトキー
+ */
+export function buildMovedR2ObjectKey(
+  sourceKey: string,
+  targetFolder: string,
+): string {
+  const safeSourceKey = sanitizeR2ObjectKey(sourceKey);
+  const safeFolder = sanitizeR2ObjectKey(targetFolder).replace(/\/+$/, '');
+  if (!safeFolder || safeFolder.includes('/')) {
+    throw new Error(`不正な移動先フォルダです: ${targetFolder}`);
+  }
+
+  const segments = safeSourceKey.split('/');
+  if (segments.length > 1) {
+    return `${safeFolder}/${segments.slice(1).join('/')}`;
+  }
+  return `${safeFolder}/${safeSourceKey}`;
+}
+
+/**
  * Cloudflare R2 バケット内の画像オブジェクト一覧を取得する。
  *
  * @param options プレフィックス・ページネーションカーソル・最大取得件数
@@ -268,4 +305,95 @@ export async function deleteR2Object(key: string): Promise<void> {
       Key: safeKey,
     }),
   );
+}
+
+/**
+ * Cloudflare R2 バケットから複数キーの画像オブジェクトを一括削除する。
+ *
+ * @param keys 削除対象のオブジェクトキー配列
+ * @returns 削除を実行した安全なキー配列
+ */
+export async function deleteR2Objects(keys: string[]): Promise<string[]> {
+  const uniqueKeys = Array.from(
+    new Set(keys.map((key) => sanitizeR2ObjectKey(key))),
+  );
+  if (uniqueKeys.length === 0) {
+    return [];
+  }
+
+  const client = getR2Client();
+  const { bucketName } = getR2Config();
+  const batchSize = 1000;
+
+  for (let offset = 0; offset < uniqueKeys.length; offset += batchSize) {
+    const chunk = uniqueKeys.slice(offset, offset + batchSize);
+    await client.send(
+      new DeleteObjectsCommand({
+        Bucket: bucketName,
+        Delete: {
+          Objects: chunk.map((key) => ({ Key: key })),
+          Quiet: true,
+        },
+      }),
+    );
+  }
+
+  return uniqueKeys;
+}
+
+/**
+ * 指定キーの画像オブジェクト群を別プレフィックス（フォルダ）へコピー＆元キー削除で移動する。
+ * コピーが成功したオブジェクトのみ元キーを削除し、データ欠損を防ぐ。
+ *
+ * @param keys 移動対象のオブジェクトキー配列
+ * @param targetFolder 移動先のプレフィックス名（例: `'blog'`）
+ * @returns 移動完了したキーの対応表およびスキップされたキー配列
+ */
+export async function moveR2Objects(
+  keys: string[],
+  targetFolder: string,
+): Promise<MoveR2ObjectsResult> {
+  const uniqueKeys = Array.from(
+    new Set(keys.map((key) => sanitizeR2ObjectKey(key))),
+  );
+  const client = getR2Client();
+  const { bucketName } = getR2Config();
+
+  const moved: MovedR2Object[] = [];
+  const skipped: string[] = [];
+  const copiedSourceKeys: string[] = [];
+
+  for (const sourceKey of uniqueKeys) {
+    const destKey = buildMovedR2ObjectKey(sourceKey, targetFolder);
+    if (destKey === sourceKey) {
+      skipped.push(sourceKey);
+      continue;
+    }
+
+    const encodedSource = [bucketName, ...sourceKey.split('/')]
+      .map((segment) => encodeURIComponent(segment))
+      .join('/');
+
+    await client.send(
+      new CopyObjectCommand({
+        Bucket: bucketName,
+        CopySource: encodedSource,
+        Key: destKey,
+        MetadataDirective: 'COPY',
+      }),
+    );
+
+    copiedSourceKeys.push(sourceKey);
+    moved.push({
+      fromKey: sourceKey,
+      key: destKey,
+      url: buildR2PublicUrl(destKey),
+    });
+  }
+
+  if (copiedSourceKeys.length > 0) {
+    await deleteR2Objects(copiedSourceKeys);
+  }
+
+  return { moved, skipped };
 }

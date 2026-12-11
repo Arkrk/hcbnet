@@ -2,8 +2,11 @@
 
 import type { RefObject } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { EditorView } from '@tiptap/pm/view';
 import { EditorContent, useEditor } from '@tiptap/react';
 import SegmentedControl from '@/components/arc/segmented-control/segmented-control';
+import { useToastStack } from '@/components/arc/toast-stack/toast-stack';
+import { uploadMediaFile } from '@/lib/media/folders';
 import {
   BlockInsertModals,
   type InsertModalKind,
@@ -57,10 +60,80 @@ export interface RichEditorProps {
 }
 
 /**
+ * ドラッグイベントがローカルファイルを運んでいるかどうかを判定する。
+ *
+ * @param dataTransfer ドラッグイベントの DataTransfer オブジェクト
+ * @returns ファイルを含む場合は `true`
+ */
+function hasDraggedFiles(dataTransfer: DataTransfer | null): boolean {
+  if (!dataTransfer) {
+    return false;
+  }
+  return Array.from(dataTransfer.types).includes('Files');
+}
+
+/**
+ * ドロップされた画像ファイル名から拡張子を除いた代替テキスト候補を生成する。
+ *
+ * @param fileName 元のファイル名
+ * @returns alt 属性に設定する文字列
+ */
+function deriveAltFromFileName(fileName: string): string {
+  return fileName.replace(/\.[^.]+$/, '').trim();
+}
+
+/**
+ * ドロップ座標から画像ブロックを安全に挿入できる ProseMirror ドキュメント位置を算出する。
+ * 空段落上はその段落位置、テーブル内はテーブル直後、非空ブロック上は上半分なら直前・下半分なら直後とする。
+ *
+ * @param view ProseMirror の EditorView
+ * @param clientX ポインターの X 座標
+ * @param clientY ポインターの Y 座標
+ * @returns 挿入先のドキュメント位置
+ */
+function resolveImageDropPos(
+  view: EditorView,
+  clientX: number,
+  clientY: number,
+): number {
+  const docSize = view.state.doc.content.size;
+  const coords = view.posAtCoords({ left: clientX, top: clientY });
+  const rawPos = coords?.pos ?? docSize;
+  const clampedPos = Math.max(0, Math.min(rawPos, docSize));
+  const $pos = view.state.doc.resolve(clampedPos);
+
+  // テーブル内セルは単一段落限定のため、テーブルブロックの直後へ挿入する
+  for (let depth = $pos.depth; depth >= 1; depth -= 1) {
+    if ($pos.node(depth).type.name === 'table') {
+      return $pos.after(depth);
+    }
+  }
+
+  // 空の段落へドロップした場合はその段落位置へ直接挿入する
+  if ($pos.parent.type.name === 'paragraph' && $pos.parent.content.size === 0) {
+    return clampedPos;
+  }
+
+  // 非空のブロック上では上半分で直前・下半分で直後へ挿入し、文章途中を分断しない
+  if ($pos.depth >= 1) {
+    const blockStart = $pos.before(1);
+    const blockEnd = $pos.after(1);
+    const dom = view.nodeDOM(blockStart);
+    if (dom instanceof HTMLElement) {
+      const rect = dom.getBoundingClientRect();
+      return clientY < rect.top + rect.height / 2 ? blockStart : blockEnd;
+    }
+    return blockEnd;
+  }
+
+  return clampedPos;
+}
+
+/**
  * Arc UI `RichTextEditor` のライティング体験（フローティング選択ツールバー＋インラインリンク入力・
  * 滑走ハイライト付きスラッシュメニュー・空行ブロックヒント・洗練されたタイポグラフィ）をベースに、
  * Tiptap 3 の堅牢な Markdown 双方向変換、テーブル操作、GFM 脚注、独自構文ブロック、
- * および Markdown・ライブプレビュー切替を統合した CMS 記事エディタ。
+ * 画像ファイルの直接ドラッグ＆ドロップアップロード、および Markdown・ライブプレビュー切替を統合した CMS 記事エディタ。
  * PC 環境では常設ツールバーを隠しスラッシュコマンド＋選択フローティングバーで執筆でき、
  * モバイル環境ではスラッシュコマンドを無効化して下部フローティング横スクロールツールバーを表示する。
  *
@@ -71,7 +144,7 @@ export function RichEditor({
   value,
   onChange,
   label = '本文',
-  mediaFolder = 'uploads',
+  mediaFolder = 'blog',
   minHeight = 360,
   defaultMode = 'rich',
   mode: controlledMode,
@@ -81,6 +154,7 @@ export function RichEditor({
   onCharacterCountChange,
   focusEditorRef,
 }: RichEditorProps) {
+  const { toast, update, dismiss } = useToastStack();
   const [internalMode, setInternalMode] = useState<EditorViewMode>(defaultMode);
   const mode = controlledMode ?? internalMode;
 
@@ -104,7 +178,17 @@ export function RichEditor({
   // Tiptap の内部更新と外部値更新の無限ループを防ぐための参照
   const lastEmittedMarkdownRef = useRef<string>(value);
   const richContainerRef = useRef<HTMLDivElement>(null);
+  const handledDropEventRef = useRef<Event | null>(null);
+  const mediaFolderRef = useRef(mediaFolder);
   const onCharacterCountChangeRef = useRef(onCharacterCountChange);
+  const editorRef = useRef<ReturnType<typeof useEditor>>(null);
+  const dropImageHandlerRef = useRef<
+    (view: EditorView, event: DragEvent) => boolean
+  >(() => false);
+
+  useEffect(() => {
+    mediaFolderRef.current = mediaFolder;
+  }, [mediaFolder]);
 
   useEffect(() => {
     onCharacterCountChangeRef.current = onCharacterCountChange;
@@ -180,11 +264,138 @@ export function RichEditor({
     [],
   );
 
+  /**
+   * エディタへドロップされた画像ファイル群を Cloudflare R2 へアップロードし、
+   * ドロップ位置へ順番に画像ブロックとして挿入する。
+   * 進行状況および完了・失敗結果は Arc `ToastStack` のインプレース更新で通知する。
+   *
+   * @param files ドロップされた画像ファイル配列
+   * @param insertPos 挿入先ドキュメント位置
+   */
+  const uploadAndInsertDroppedImages = useCallback(
+    async (files: File[], insertPos: number) => {
+      const toastId = toast({
+        type: 'loading',
+        title:
+          files.length === 1
+            ? '画像をアップロード中...'
+            : `${files.length} 件の画像をアップロード中...`,
+      });
+      const uploadedNodes: Array<{
+        type: 'image';
+        attrs: { src: string; alt: string };
+      }> = [];
+      let failedMessage: string | null = null;
+
+      try {
+        for (const file of files) {
+          try {
+            const uploaded = await uploadMediaFile(file, mediaFolderRef.current);
+            uploadedNodes.push({
+              type: 'image',
+              attrs: {
+                src: uploaded.url,
+                alt: deriveAltFromFileName(file.name),
+              },
+            });
+          } catch (err) {
+            failedMessage =
+              err instanceof Error
+                ? err.message
+                : '画像のアップロードに失敗しました。';
+          }
+        }
+
+        const currentEditor = editorRef.current;
+        if (
+          uploadedNodes.length > 0 &&
+          currentEditor &&
+          !currentEditor.isDestroyed
+        ) {
+          const safePos = Math.max(
+            0,
+            Math.min(insertPos, currentEditor.state.doc.content.size),
+          );
+          currentEditor
+            .chain()
+            .focus()
+            .insertContentAt(safePos, uploadedNodes)
+            .run();
+
+          if (failedMessage) {
+            update(toastId, {
+              type: 'warning',
+              title: `${uploadedNodes.length} 件の画像を挿入しました（一部失敗）`,
+              description: failedMessage,
+            });
+          } else {
+            update(toastId, {
+              type: 'success',
+              title:
+                uploadedNodes.length === 1
+                  ? '画像をアップロードして挿入しました'
+                  : `${uploadedNodes.length} 件の画像をアップロードして挿入しました`,
+            });
+          }
+          return;
+        }
+
+        if (failedMessage) {
+          update(toastId, {
+            type: 'error',
+            title: '画像のアップロードに失敗しました',
+            description: failedMessage,
+          });
+          return;
+        }
+
+        dismiss(toastId);
+      } catch (err) {
+        update(toastId, {
+          type: 'error',
+          title: '画像のアップロードに失敗しました',
+          description:
+            err instanceof Error
+              ? err.message
+              : '画像のアップロード中に予期しないエラーが発生しました。',
+        });
+      }
+    },
+    [toast, update, dismiss],
+  );
+
+  // ProseMirror の handleDrop クロージャが常に最新ハンドラを呼び出せるよう同期する
+  useEffect(() => {
+    dropImageHandlerRef.current = (view: EditorView, event: DragEvent) => {
+      const files = Array.from(event.dataTransfer?.files ?? []).filter((file) =>
+        file.type.startsWith('image/'),
+      );
+      if (files.length === 0) {
+        return false;
+      }
+
+      handledDropEventRef.current = event;
+      event.preventDefault();
+
+      const insertPos = resolveImageDropPos(view, event.clientX, event.clientY);
+      void uploadAndInsertDroppedImages(files, insertPos);
+      return true;
+    };
+  }, [uploadAndInsertDroppedImages]);
+
   const editor = useEditor({
     extensions,
     content: value,
     contentType: 'markdown',
     immediatelyRender: false,
+    editorProps: {
+      handleDrop(view, event, _slice, moved) {
+        if (moved) {
+          return false;
+        }
+        return dropImageHandlerRef.current(view, event);
+      },
+    },
     onCreate({ editor: currentEditor }) {
       onCharacterCountChangeRef.current?.(
         countEditorCharacters(currentEditor.getText({ blockSeparator: '' })),
@@ -211,6 +422,10 @@ export function RichEditor({
       syncSlashState(currentEditor);
     },
   });
+
+  useEffect(() => {
+    editorRef.current = editor;
+  }, [editor]);
 
   // 外部（タイトル入力欄の Enter 等）から本文へフォーカス移動できる関数を公開
   useEffect(() => {
@@ -545,7 +760,10 @@ export function RichEditor({
   }
 
   /**
-   * Cloudflare R2 画像を挿入する。
+   * 単一の Cloudflare R2 画像を挿入する。
+   *
+   * @param url 画像の公開 URL
+   * @param alt 代替テキスト
    */
   function handleInsertImage(url: string, alt: string) {
     if (mode === 'markdown' || !editor) {
@@ -553,6 +771,78 @@ export function RichEditor({
       return;
     }
     editor.chain().focus().setImage({ src: url, alt }).run();
+  }
+
+  /**
+   * メディアピッカーで複数選択された Cloudflare R2 画像群を順番に一括挿入する。
+   *
+   * @param images 挿入する画像配列（URL と代替テキスト）
+   */
+  function handleInsertImages(images: Array<{ url: string; alt: string }>) {
+    if (images.length === 0) {
+      return;
+    }
+    if (mode === 'markdown' || !editor) {
+      const block = images
+        .map((image) => `![${image.alt}](${image.url})`)
+        .join('\n\n');
+      appendMarkdownInSourceMode(block);
+      return;
+    }
+    editor
+      .chain()
+      .focus()
+      .insertContent(
+        images.map((image) => ({
+          type: 'image',
+          attrs: { src: image.url, alt: image.alt },
+        })),
+      )
+      .run();
+  }
+
+  /**
+   * ファイルドラッグ中にブラウザ既定のファイルオープン動作のみ抑止する。
+   * 挿入位置の水平ボーダー描画は Tiptap 標準の Dropcursor に委ねる。
+   *
+   * @param event ドラッグオーバーイベント
+   */
+  function handleRichDragOver(event: React.DragEvent<HTMLDivElement>) {
+    if (!hasDraggedFiles(event.dataTransfer)) {
+      return;
+    }
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'copy';
+  }
+
+  /**
+   * ProseMirror 外の余白（コンテナ下端等）へ画像がドロップされた場合も取りこぼさずアップロード＆挿入する。
+   *
+   * @param event ドロップイベント
+   */
+  function handleRichDrop(event: React.DragEvent<HTMLDivElement>) {
+    if (
+      event.defaultPrevented ||
+      handledDropEventRef.current === event.nativeEvent
+    ) {
+      handledDropEventRef.current = null;
+      return;
+    }
+
+    const files = Array.from(event.dataTransfer.files ?? []).filter((file) =>
+      file.type.startsWith('image/'),
+    );
+    if (files.length === 0 || !editor || editor.isDestroyed) {
+      return;
+    }
+
+    event.preventDefault();
+    const insertPos = resolveImageDropPos(
+      editor.view,
+      event.clientX,
+      event.clientY,
+    );
+    void uploadAndInsertDroppedImages(files, insertPos);
   }
 
   /**
@@ -597,6 +887,8 @@ export function RichEditor({
       data-mobile={isMobile ? 'true' : 'false'}
       className="cms-tiptap-editor relative flex flex-col"
       onKeyDownCapture={handleRichKeyDownCapture}
+      onDragOver={handleRichDragOver}
+      onDrop={handleRichDrop}
     >
       <TableControls
         editor={editor}
@@ -604,6 +896,7 @@ export function RichEditor({
         variant={variant}
       />
       <EditorContent editor={editor} style={{ minHeight }} />
+
       <FloatingSelectionToolbar
         editor={editor}
         containerRef={richContainerRef}
@@ -692,6 +985,7 @@ export function RichEditor({
         onInsertInlineLink={handleInsertInlineLink}
         onInsertFootnote={handleInsertFootnote}
         onInsertImage={handleInsertImage}
+        onInsertImages={handleInsertImages}
         suggestedFootnoteId={suggestedFootnoteId}
         mediaFolder={mediaFolder}
       />

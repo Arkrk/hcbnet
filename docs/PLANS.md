@@ -94,7 +94,7 @@
 | `/` | **トップページ** | サイト概要、**Spotify再生中／最後に再生した曲ウィジェット**、各カテゴリの最新ピックアップ表示 |
 | `/blog`<br>`/blog/[slug]` | **Blog** | 他者へ向けた技術記事・考察などのちゃんとした書きもの。**カテゴリ分類**・**いいね機能**・各種カスタムブロック対応 |
 | `/diary`<br>`/diary/[slug]` | **Diary** | 日記・雑記などの気軽な書きもの。**カテゴリ分類**・**いいね機能**・各種カスタムブロック対応 |
-| `/works`<br>`/works/[slug]` | **Works** | 個人開発したアプリ・制作物の一覧と詳細記事。**技術スタックタグ**・**いいね機能**・デモ/GitHubリンク対応 |
+| `/works`<br>`/works/[slug]` | **Works** | 個人開発したアプリ・制作物の一覧と詳細記事。**カテゴリ分類**・**技術スタックタグ**・**いいね機能**・デモ/GitHubリンク対応 |
 | `/girls` | **Girls** | 深夜アニメの毎クール選出女性キャラ4選の一覧ギャラリー。**クリックで拡大画像と解説モーダルを表示** |
 | `/gadgets` | **Gadgets** | 所有ガジェットの一覧ギャラリー。**クリックで拡大画像と解説モーダルを表示** |
 | `/about` | **About** | プロフィール・スキル・SNSリンクなどの自己紹介ページ（Markdownで編集可能） |
@@ -104,8 +104,8 @@ GitHub OAuth ログイン後、左サイドバーから全コンテンツへシ�
 
 * **Dashboard**: 各コンテンツの公開数・総いいね数のサマリー、ブログのビルドステータス確認
 * **Blog**: Blog記事の一覧・検索・新規作成・編集・公開管理
-* **Diary**: Diary記事の一覧・新規作成・編集・公開管理
-* **Works**: 制作物の一覧・技術スタックタグ管理・詳細記事編集
+* **Diary**: Diary記事の一覧・検索・新規作成・編集・公開管理
+* **Works**: 制作物の一覧・カテゴリ管理・技術スタックタグ管理・詳細記事編集
 * **Girls**: クール別（例: `2026年秋`）のフィルタリング、最大4枠のキャラ登録・画像アップロード・解説編集
 * **Gadgets**: ガジェットの登録・画像アップロード・カテゴリー/解説編集・並び順調整
 * **About**: 自己紹介ページ本文（Markdown）の編集・プレビュー
@@ -155,10 +155,10 @@ GitHub OAuth ログイン後、左サイドバーから全コンテンツへシ�
 ## 6. データベース・ストレージ設計（Supabase / PostgreSQL + Cloudflare R2）
 
 ```sql
--- 1. カテゴリテーブル（Blog / Diary 用）
+-- 1. カテゴリテーブル（Blog / Diary / Works 用）
 create table categories (
   id uuid primary key default gen_random_uuid(),
-  type text not null check (type in ('blog', 'diary')),
+  type text not null check (type in ('blog', 'diary', 'work')),
   name text not null,
   slug text not null unique
 );

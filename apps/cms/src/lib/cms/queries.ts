@@ -91,13 +91,11 @@ export async function listPostsByType(type: PostType): Promise<PostWithRelations
       .select('*')
       .eq('type', type)
       .order('updated_at', { ascending: false }),
-    type === 'work'
-      ? Promise.resolve({ data: [] as Category[], error: null })
-      : supabase
-          .from('categories')
-          .select('*')
-          .eq('type', type)
-          .order('name', { ascending: true }),
+    supabase
+      .from('categories')
+      .select('*')
+      .eq('type', type)
+      .order('name', { ascending: true }),
     type === 'work'
       ? supabase.from('post_tags').select('*')
       : Promise.resolve({ data: [] as Array<{ post_id: string; tag_id: string }>, error: null }),
@@ -182,9 +180,9 @@ export async function getPostById(
 }
 
 /**
- * 指定種別（Blog / Diary）のカテゴリ一覧を取得する。
+ * 指定種別（Blog / Diary / Works）のカテゴリ一覧を取得する。
  *
- * @param type カテゴリ種別（`'blog' | 'diary'`）
+ * @param type カテゴリ種別（`'blog' | 'diary' | 'work'`）
  * @returns 名前昇順のカテゴリ配列
  */
 export async function listCategories(type: CategoryType): Promise<Category[]> {

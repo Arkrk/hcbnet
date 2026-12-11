@@ -1,13 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import type {
-  Category,
-  CategoryType,
-  PostStatus,
-  PostType,
-  Tag,
-} from '@hcbnet/types';
+import type { Category, PostStatus, PostType, Tag } from '@hcbnet/types';
 import { Gallery, Trash, X } from 'reicon-react';
 import { Badge } from '@/components/arc/badge/badge';
 import { Button } from '@/components/arc/button/button';
@@ -200,23 +194,24 @@ export function PostSettingsPane({
               placeholder="記事の説明（任意・一覧や OGP に使用）"
             />
 
-            {/* カテゴリ または Works タグ */}
+            {/* カテゴリ（Blog / Diary / Works 共通） */}
+            <CategorySelect
+              type={type}
+              categories={categories}
+              value={categoryId}
+              onChange={onCategoryIdChange}
+              onCategoryCreated={onCategoryCreated}
+              compact
+            />
+
+            {/* Works 専用：技術スタックタグ */}
             {type === 'work' ? (
               <TechStackTagInput
                 value={tagNames}
                 onChange={onTagNamesChange}
                 existingTags={existingTags}
               />
-            ) : (
-              <CategorySelect
-                type={type as CategoryType}
-                categories={categories}
-                value={categoryId}
-                onChange={onCategoryIdChange}
-                onCategoryCreated={onCategoryCreated}
-                compact
-              />
-            )}
+            ) : null}
 
             {/* スラッグ */}
             <Input

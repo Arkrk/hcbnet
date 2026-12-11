@@ -1,6 +1,6 @@
 export type PostType = 'blog' | 'diary' | 'work';
 export type PostStatus = 'draft' | 'published';
-export type CategoryType = 'blog' | 'diary';
+export type CategoryType = 'blog' | 'diary' | 'work';
 export type SeasonCour = 'winter' | 'spring' | 'summer' | 'autumn';
 
 export type Post = {

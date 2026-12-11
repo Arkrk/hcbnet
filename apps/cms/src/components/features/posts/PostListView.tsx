@@ -9,7 +9,6 @@ import { Alert } from '@/components/arc/alert/alert';
 import { Badge } from '@/components/arc/badge/badge';
 import { Button } from '@/components/arc/button/button';
 import { EmptyState } from '@/components/arc/empty-state/empty-state';
-import SegmentedControl from '@/components/arc/segmented-control/segmented-control';
 import { useToastStack } from '@/components/arc/toast-stack/toast-stack';
 import {
   ContentPageShell,
@@ -20,18 +19,17 @@ import {
 import { DeleteConfirmButton } from '@/components/layout/DeleteConfirmButton';
 import { deletePostAction, togglePostStatusAction } from '@/lib/cms/actions';
 import { formatDateTimeJa, POST_TYPE_META } from '@/lib/cms/types';
+import {
+  PostStatusFilterMenu,
+  type PostStatusFilterCounts,
+  type PostStatusFilterValue,
+} from './PostStatusFilterMenu';
 
 export interface PostListViewProps {
   type: PostType;
   initialPosts: PostWithRelations[];
   categories?: Category[];
 }
-
-const STATUS_FILTER_OPTIONS = [
-  { value: 'all', label: 'すべて' },
-  { value: 'published', label: '公開済み' },
-  { value: 'draft', label: '下書き' },
-];
 
 /**
  * 検索キーワードが対象投稿のタイトル・スラッグ・タグ・カテゴリに一致するかを判定する。
@@ -58,10 +56,31 @@ function matchesPostQuery(
 }
 
 /**
- * Blog / Diary / Works 共通の投稿一覧・検索・カテゴリタブ切替・ステータス管理・削除ビュー。
- * 記事エディタ共通のスリムヘッダー、件数ロール付きタブ、およびフラットなディバイダ行リストで構成する。
+ * 指定されたカテゴリタブ条件に投稿が一致するかを判定する。
  *
- * @param props 投稿種別・初期投稿一覧・カテゴリ一覧（Blog / Diary のみ）
+ * @param post 判定対象の投稿レコード
+ * @param tabValue 選択中のカテゴリタブ値（`'all' | 'uncategorized' | categoryId`）
+ * @returns 一致する場合は `true`
+ */
+function matchesCategoryTab(
+  post: PostWithRelations,
+  tabValue: string,
+): boolean {
+  if (tabValue === 'all') {
+    return true;
+  }
+  if (tabValue === 'uncategorized') {
+    return !post.category_id;
+  }
+  return post.category_id === tabValue;
+}
+
+/**
+ * Blog / Diary / Works 共通の投稿一覧・検索・カテゴリタブ切替・ステータス絞り込み・削除ビュー。
+ * 記事エディタ共通のスリムヘッダー、件数ロール付きカテゴリタブ、右端のステータス絞り込みドロップダウン、
+ * およびフラットなディバイダ行リストで構成する。
+ *
+ * @param props 投稿種別・初期投稿一覧・カテゴリ一覧
  * @returns 投稿一覧ビュー JSX 要素
  */
 export function PostListView({
@@ -71,9 +90,8 @@ export function PostListView({
 }: PostListViewProps) {
   const [posts, setPosts] = useState<PostWithRelations[]>(initialPosts);
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'published' | 'draft'>(
-    'all',
-  );
+  const [statusFilter, setStatusFilter] =
+    useState<PostStatusFilterValue>('all');
   const [activeTab, setActiveTab] = useState<string>('all');
   const [error, setError] = useState<string | null>(null);
   const [togglingId, setTogglingId] = useState<string | null>(null);
@@ -84,32 +102,23 @@ export function PostListView({
   const meta = POST_TYPE_META[type];
   const normalizedQuery = search.trim().toLowerCase();
 
-  // タブ件数計算のベース（検索語および Blog/Diary のステータス条件を反映）
-  const baseMatchedPosts = useMemo(
-    () =>
-      posts.filter((post) => {
-        if (type !== 'work' && statusFilter !== 'all' && post.status !== statusFilter) {
-          return false;
-        }
-        return matchesPostQuery(post, normalizedQuery);
-      }),
-    [posts, type, statusFilter, normalizedQuery],
+  // 検索語のみ適用したベース配列（ステータス件数集計とカテゴリ件数集計の双方で利用）
+  const queryMatchedPosts = useMemo(
+    () => posts.filter((post) => matchesPostQuery(post, normalizedQuery)),
+    [posts, normalizedQuery],
   );
 
-  // カテゴリタブ（Blog / Diary）またはステータスタブ（Works）を構築
-  const tabs: ContentTabItem[] = useMemo(() => {
-    if (type === 'work') {
-      const publishedCount = baseMatchedPosts.filter(
-        (post) => post.status === 'published',
-      ).length;
-      const draftCount = baseMatchedPosts.length - publishedCount;
-      return [
-        { value: 'all', label: 'すべて', count: baseMatchedPosts.length },
-        { value: 'published', label: '公開済み', count: publishedCount },
-        { value: 'draft', label: '下書き', count: draftCount },
-      ];
-    }
+  // タブ件数計算のベース（検索語およびステータス絞り込みを反映）
+  const baseMatchedPosts = useMemo(
+    () =>
+      statusFilter === 'all'
+        ? queryMatchedPosts
+        : queryMatchedPosts.filter((post) => post.status === statusFilter),
+    [queryMatchedPosts, statusFilter],
+  );
 
+  // Blog / Diary / Works 共通のカテゴリ切替タブを構築
+  const tabs: ContentTabItem[] = useMemo(() => {
     const countsByCategory = new Map<string, number>();
     let uncategorizedCount = 0;
     for (const post of baseMatchedPosts) {
@@ -141,27 +150,41 @@ export function PostListView({
     }
 
     return items;
-  }, [type, baseMatchedPosts, categories]);
+  }, [baseMatchedPosts, categories]);
 
   // アクティブタブが存在しない場合（例: 未分類が 0 件になった場合）は `all` へフォールバック
   const resolvedActiveTab = tabs.some((tab) => tab.value === activeTab)
     ? activeTab
     : 'all';
 
-  const filteredPosts = useMemo(() => {
-    if (resolvedActiveTab === 'all') {
-      return baseMatchedPosts;
+  // 現在の検索語・カテゴリタブに一致する投稿のステータス別件数を集計
+  const statusCounts: PostStatusFilterCounts = useMemo(() => {
+    let all = 0;
+    let published = 0;
+    let draft = 0;
+    for (const post of queryMatchedPosts) {
+      if (!matchesCategoryTab(post, resolvedActiveTab)) {
+        continue;
+      }
+      all += 1;
+      if (post.status === 'published') {
+        published += 1;
+      } else {
+        draft += 1;
+      }
     }
-    if (type === 'work') {
-      return baseMatchedPosts.filter((post) => post.status === resolvedActiveTab);
-    }
-    if (resolvedActiveTab === 'uncategorized') {
-      return baseMatchedPosts.filter((post) => !post.category_id);
-    }
-    return baseMatchedPosts.filter(
-      (post) => post.category_id === resolvedActiveTab,
-    );
-  }, [baseMatchedPosts, resolvedActiveTab, type]);
+    return { all, published, draft };
+  }, [queryMatchedPosts, resolvedActiveTab]);
+
+  const filteredPosts = useMemo(
+    () =>
+      resolvedActiveTab === 'all'
+        ? baseMatchedPosts
+        : baseMatchedPosts.filter((post) =>
+            matchesCategoryTab(post, resolvedActiveTab),
+          ),
+    [baseMatchedPosts, resolvedActiveTab],
+  );
 
   /**
    * 投稿の公開・下書きステータスを即座に切り替える。
@@ -240,10 +263,13 @@ export function PostListView({
       tabs={tabs}
       activeTab={resolvedActiveTab}
       onTabChange={setActiveTab}
-      tabsAriaLabel={
-        type === 'work'
-          ? `${meta.label} ステータスタブ`
-          : `${meta.label} カテゴリタブ`
+      tabsAriaLabel={`${meta.label} カテゴリタブ`}
+      tabsTrailing={
+        <PostStatusFilterMenu
+          value={statusFilter}
+          onValueChange={setStatusFilter}
+          counts={statusCounts}
+        />
       }
       alert={
         error ? (
@@ -251,18 +277,6 @@ export function PostListView({
             {error}
           </Alert>
         ) : null
-      }
-      subBar={
-        type !== 'work' ? (
-          <SegmentedControl
-            label="ステータス絞り込み"
-            options={STATUS_FILTER_OPTIONS}
-            value={statusFilter}
-            onValueChange={(next) =>
-              setStatusFilter(next as 'all' | 'published' | 'draft')
-            }
-          />
-        ) : undefined
       }
     >
       {filteredPosts.length === 0 ? (
@@ -275,7 +289,7 @@ export function PostListView({
           description={
             posts.length === 0
               ? '最初の記事を作成して公開準備を始めましょう。'
-              : '検索キーワードや選択中のタブを変更してお試しください。'
+              : '検索キーワードやカテゴリ・ステータス絞り込みを変更してお試しください。'
           }
           icon={<DocumentText size={24} aria-hidden="true" />}
           action={

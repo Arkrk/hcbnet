@@ -59,10 +59,10 @@ export interface ContentPageShellProps {
   onTabChange: (nextTab: string) => void;
   /** タブリストのアクセシブル名 */
   tabsAriaLabel?: string;
+  /** タブバー右端に配置する絞り込みボタン等のスロット（任意） */
+  tabsTrailing?: ReactNode;
   /** 本文先頭のエラーバナー等 */
   alert?: ReactNode;
-  /** リスト直上のサブバー（ステータス絞り込み等） */
-  subBar?: ReactNode;
   /** タブパネル内の本文（一覧や空状態） */
   children: ReactNode;
 }
@@ -139,7 +139,7 @@ export function createListRowMotion(reduce: boolean) {
  * 各コンテンツ一覧ページ（Blog / Diary / Works / Gadgets / Girls / Media）向けの統合シェル。
  * 記事エディタと共通のスリムトップヘッダーバー（`CmsPageHeader`）、
  * デスクトップ検索入力／モバイル検索アイコントグル＋作成ボタン、
- * 件数ロール付きカテゴリ・分類タブ、および内部スクロールの一覧領域を提供する。
+ * 件数ロール付きカテゴリ・分類タブ（右端の絞り込みアクションスロット付き）、および内部スクロールの一覧領域を提供する。
  *
  * @param props タイトル・検索状態・主要アクション・タブ定義・本文スロット
  * @returns コンテンツ一覧ページシェル JSX 要素
@@ -156,8 +156,8 @@ export function ContentPageShell({
   activeTab,
   onTabChange,
   tabsAriaLabel = `${title} の絞り込みタブ`,
+  tabsTrailing,
   alert,
-  subBar,
   children,
 }: ContentPageShellProps) {
   const uid = useId();
@@ -448,6 +448,9 @@ export function ContentPageShell({
                 </motion.div>
               </TabsPrimitive.List>
             </LayoutGroup>
+            {tabsTrailing ? (
+              <div className={styles.tabsTrailing}>{tabsTrailing}</div>
+            ) : null}
           </div>
         </div>
 
@@ -455,7 +458,6 @@ export function ContentPageShell({
         <div className={styles.bodyScroll}>
           <div className={styles.bodyContainer}>
             {alert}
-            {subBar ? <div className={styles.subBar}>{subBar}</div> : null}
             <AnimatePresence initial={false} mode="popLayout" custom={direction}>
               <TabsPrimitive.Content
                 key={activeTab}

@@ -135,7 +135,7 @@ export async function savePostAction(
     content_md: input.content_md,
     excerpt: input.excerpt.trim() || null,
     cover_image_url: input.cover_image_url.trim() || null,
-    category_id: input.type === 'work' ? null : input.category_id || null,
+    category_id: input.category_id || null,
     status: input.status,
     demo_url: input.type === 'work' ? input.demo_url.trim() || null : null,
     repo_url: input.type === 'work' ? input.repo_url.trim() || null : null,
@@ -259,9 +259,9 @@ export async function deletePostAction(
 }
 
 /**
- * Blog / Diary 用の新規カテゴリを作成する Server Action。
+ * Blog / Diary / Works 用の新規カテゴリを作成する Server Action。
  *
- * @param type カテゴリ種別（`'blog' | 'diary'`）
+ * @param type カテゴリ種別（`'blog' | 'diary' | 'work'`）
  * @param name カテゴリ名
  * @param customSlug 任意の手入力スラッグ
  * @returns 作成されたカテゴリレコード
@@ -300,7 +300,7 @@ export async function createCategoryAction(
     return { ok: false, error: error?.message ?? 'カテゴリの作成に失敗しました。' };
   }
 
-  revalidatePath(type === 'blog' ? '/blog' : '/diary');
+  revalidatePath(POST_TYPE_META[type].basePath);
   return { ok: true, data };
 }
 

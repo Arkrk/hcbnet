@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { PostForm } from '@/components/features/posts/PostForm';
-import { getPostById, listAllTags } from '@/lib/cms/queries';
+import { getPostById, listAllTags, listCategories } from '@/lib/cms/queries';
 
 export const metadata: Metadata = {
   title: 'Works 制作物を編集',
@@ -19,8 +19,9 @@ export default async function EditWorkPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const [post, existingTags] = await Promise.all([
+  const [post, categories, existingTags] = await Promise.all([
     getPostById(id, 'work'),
+    listCategories('work'),
     listAllTags(),
   ]);
 
@@ -28,5 +29,12 @@ export default async function EditWorkPage({
     notFound();
   }
 
-  return <PostForm type="work" initialPost={post} existingTags={existingTags} />;
+  return (
+    <PostForm
+      type="work"
+      initialPost={post}
+      categories={categories}
+      existingTags={existingTags}
+    />
+  );
 }

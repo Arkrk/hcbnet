@@ -24,7 +24,7 @@ export interface CategorySelectProps {
 const NONE_VALUE = '__none__';
 
 /**
- * Blog / Diary 投稿用のカテゴリ選択セレクトボックス。
+ * Blog / Diary / Works 投稿用のカテゴリ選択セレクトボックス。
  * 必要に応じてその場で新しいカテゴリを作成するダイアログを提供する。
  *
  * @param props カテゴリ種別・一覧・選択値・変更および作成時コールバック
@@ -119,7 +119,7 @@ export function CategorySelect({
             ) : null}
             <Input
               label="カテゴリ名"
-              placeholder="例: TypeScript / 日常"
+              placeholder="例: TypeScript / 日常 / Webアプリ"
               value={name}
               onChange={(event) => setName(event.target.value)}
             />

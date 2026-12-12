@@ -38,7 +38,6 @@ import {
   type SlashMenuAnchor,
 } from './SlashCommandMenu';
 import { getActiveTableContext } from './table-actions';
-import { TableControls } from './TableControls';
 import { useIsMobileEditor } from './useIsMobileEditor';
 
 export type { EditorViewMode };
@@ -951,11 +950,6 @@ export function RichEditor({
       onDragOver={handleRichDragOver}
       onDrop={handleRichDrop}
     >
-      <TableControls
-        editor={editor}
-        containerRef={richContainerRef}
-        variant={variant}
-      />
       <GalleryMediaFolderContext.Provider value={mediaFolder}>
         <EditorContent editor={editor} style={{ minHeight }} />
       </GalleryMediaFolderContext.Provider>

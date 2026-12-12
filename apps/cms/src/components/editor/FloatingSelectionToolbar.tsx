@@ -14,7 +14,11 @@ import {
   useTransform,
 } from 'motion/react';
 import type { Transition, Variants } from 'motion/react';
-import { Strikethrough } from 'lucide-react';
+import {
+  Columns2PlusRight,
+  Rows2PlusBottom,
+  Strikethrough,
+} from 'lucide-react';
 import {
   ArrowLeft,
   Bold,
@@ -41,6 +45,11 @@ import {
   type GalleryImageItem,
   type GalleryLayout,
 } from './gallery-types';
+import {
+  getActiveTableContext,
+  type ActiveTableContext,
+} from './table-actions';
+import { TableMoreMenu } from './TableMoreMenu';
 
 export interface FloatingSelectionToolbarProps {
   editor: Editor | null;
@@ -88,6 +97,43 @@ function createPhysicalSpring(visualDuration: number, bounce: number): Transitio
  */
 function deriveAltFromFileName(fileName: string): string {
   return fileName.replace(/\.[^.]+$/, '').trim();
+}
+
+/**
+ * 指定されたセル位置配列に対応する DOM 要素群から外接矩形を算出する。
+ * 単一セル選択時はそのセル自身の矩形、複数セル選択時は選択領域全体の矩形を返す。
+ *
+ * @param editor Tiptap エディタインスタンス
+ * @param cellPositions 対象セルのドキュメント開始位置配列
+ * @returns 外接矩形（top / bottom / left / right）。取得できない場合は `null`
+ */
+function measureCellsBoundingRect(
+  editor: Editor,
+  cellPositions: readonly number[],
+): { top: number; bottom: number; left: number; right: number } | null {
+  let top = Number.POSITIVE_INFINITY;
+  let bottom = Number.NEGATIVE_INFINITY;
+  let left = Number.POSITIVE_INFINITY;
+  let right = Number.NEGATIVE_INFINITY;
+  let found = false;
+
+  for (const pos of cellPositions) {
+    const dom = editor.view.nodeDOM(pos);
+    if (!(dom instanceof HTMLElement)) {
+      continue;
+    }
+    const rect = dom.getBoundingClientRect();
+    if (rect.width === 0 && rect.height === 0) {
+      continue;
+    }
+    found = true;
+    top = Math.min(top, rect.top);
+    bottom = Math.max(bottom, rect.bottom);
+    left = Math.min(left, rect.left);
+    right = Math.max(right, rect.right);
+  }
+
+  return found ? { top, bottom, left, right } : null;
 }
 
 const MORPH = createPhysicalSpring(spring.morph.visualDuration, 0);
@@ -150,7 +196,7 @@ function getClipBand(element: HTMLElement): { top: number; bottom: number } {
 }
 
 /**
- * フローティングツールバー内の各フェイス（書式バー／リンク入力バー／ギャラリー設定バー）の
+ * フローティングツールバー内の各フェイス（書式バー／リンク入力バー／ギャラリー設定バー／テーブル操作バー）の
  * 自然サイズを計測し、外側サーフェスの幅・高さスプリングモーフィングへ通知するラッパー。
  *
  * @param props スライド方向・モーション軽減・サイズ通知コールバック・子要素
@@ -203,7 +249,7 @@ function ToolbarFace({
 
 /**
  * Arc `RichTextEditor` 準拠のフローティングツールバー内ボタン。
- * `onMouseDown` で既定動作を抑止してテキスト選択やノード選択状態を維持したまま操作を実行する。
+ * `onMouseDown` で既定動作を抑止してテキスト選択・セル選択・ノード選択状態を維持したまま操作を実行する。
  *
  * @param props アクセシブル名・押下状態・ショートカット表記・押下ハンドラ・アイコン
  * @returns ツールボタン JSX 要素
@@ -238,9 +284,9 @@ function FloatingToolButton({
 
 /**
  * Arc UI `RichTextEditor` のフローティング選択ツールバーを Tiptap 3 へ統合したコンポーネント。
- * テキスト選択時は選択範囲のすぐ上（余白が狭い場合は下）に書式トグルとインライン URL 入力フェイスを表示し、
- * ギャラリーブロック（`imageGallery`）選択時は通常項目の代わりにギャラリー固有設定
- * （表示形式切替・グリッド列数変更・画像追加・ブロック削除）を表示する。
+ * - テキスト選択時（テーブルセル内テキスト選択を含む）: 書式トグルとインライン URL 入力フェイスを表示する。
+ * - ギャラリーブロック（`imageGallery`）選択時: 形式切替・列数変更・画像追加・ブロック削除を表示する。
+ * - テーブルセル選択時（キャレットまたはセル範囲選択）: セルのすぐ上に「下に行を追加」「右に列を追加」「3点リーダメニュー」を表示する。
  *
  * @param props Tiptap エディタ・コンテナ参照・テーブル内フラグ・非表示制御・リンク起動トリガー・保存先フォルダ
  * @returns フローティング選択ツールバー JSX 要素
@@ -263,10 +309,13 @@ export function FloatingSelectionToolbar({
   const [gallerySelection, setGallerySelection] =
     useState<GallerySelectionState | null>(null);
   const [galleryPickerOpen, setGalleryPickerOpen] = useState(false);
+  const [tableSelection, setTableSelection] = useState<ActiveTableContext | null>(null);
+  const [tableMenuOpen, setTableMenuOpen] = useState(false);
 
   const faceRef = useRef(face);
   const galleryPickerOpenRef = useRef(galleryPickerOpen);
   const galleryPickerPosRef = useRef<number | null>(null);
+  const tableMenuOpenRef = useRef(tableMenuOpen);
   const draggingRef = useRef(false);
   const savedRangeRef = useRef<{ from: number; to: number } | null>(null);
   const toolbarRef = useRef<HTMLDivElement>(null);
@@ -281,8 +330,32 @@ export function FloatingSelectionToolbar({
     galleryPickerOpenRef.current = galleryPickerOpen;
   }, [galleryPickerOpen]);
 
+  useEffect(() => {
+    tableMenuOpenRef.current = tableMenuOpen;
+  }, [tableMenuOpen]);
+
   /**
-   * 現在の Tiptap 選択範囲（テキスト選択またはギャラリーノード選択）から
+   * 座標値が実質的に変化した場合のみツールバー座標ステートを更新し、
+   * セル内入力時の不要な再アニメーションを防ぐ。
+   *
+   * @param next 新しい表示座標と反転フラグ
+   */
+  const commitBarPosition = useCallback(
+    (next: { x: number; y: number; below: boolean }) => {
+      setBar((prev) =>
+        prev &&
+        Math.abs(prev.x - next.x) < 0.5 &&
+        Math.abs(prev.y - next.y) < 0.5 &&
+        prev.below === next.below
+          ? prev
+          : next,
+      );
+    },
+    [],
+  );
+
+  /**
+   * 現在の Tiptap 選択範囲（ギャラリーノード選択・テーブルセル選択・テキスト選択）から
    * フローティングツールバーの表示内容と座標を再計算する。
    */
   const syncPosition = useCallback(() => {
@@ -297,6 +370,11 @@ export function FloatingSelectionToolbar({
       if (faceRef.current !== 'link') {
         setBar(null);
         setGallerySelection(null);
+        setTableSelection(null);
+        if (tableMenuOpenRef.current) {
+          tableMenuOpenRef.current = false;
+          setTableMenuOpen(false);
+        }
       }
       return;
     }
@@ -306,7 +384,13 @@ export function FloatingSelectionToolbar({
       selection instanceof NodeSelection &&
       selection.node.type.name === 'imageGallery';
 
+    // 1. ギャラリーブロック選択時
     if (isGalleryNode) {
+      setTableSelection(null);
+      if (tableMenuOpenRef.current) {
+        tableMenuOpenRef.current = false;
+        setTableMenuOpen(false);
+      }
       if (draggingRef.current) {
         return;
       }
@@ -352,7 +436,7 @@ export function FloatingSelectionToolbar({
           ? prev
           : { pos: selection.from, layout, columns },
       );
-      setBar({
+      commitBarPosition({
         x: nodeRect.left + nodeRect.width / 2 - box.left,
         y: below ? nodeRect.bottom - box.top + 10 : nodeRect.top - box.top - 10,
         below,
@@ -363,6 +447,55 @@ export function FloatingSelectionToolbar({
 
     setGallerySelection(null);
 
+    // 2. テーブルセル選択時（セル内テキスト範囲選択とリンク入力中を除く）
+    const tableCtx = getActiveTableContext(editor);
+    const isTextSelectionInTable =
+      tableCtx !== null &&
+      !tableCtx.isCellSelection &&
+      !selection.empty &&
+      !(selection instanceof NodeSelection);
+
+    if (tableCtx && !isTextSelectionInTable && faceRef.current !== 'link') {
+      if (draggingRef.current) {
+        return;
+      }
+      const isToolbarFocused = Boolean(
+        toolbarRef.current?.contains(document.activeElement),
+      );
+      if (!editor.isFocused && !tableMenuOpenRef.current && !isToolbarFocused) {
+        setTableSelection(null);
+        setBar(null);
+        return;
+      }
+
+      const cellRect = measureCellsBoundingRect(editor, tableCtx.cellPositions);
+      if (!cellRect) {
+        setTableSelection(null);
+        setBar(null);
+        return;
+      }
+
+      const box = container.getBoundingClientRect();
+      const band = getClipBand(container);
+      const below = cellRect.top - band.top < 60;
+
+      setTableSelection(tableCtx);
+      commitBarPosition({
+        x: (cellRect.left + cellRect.right) / 2 - box.left,
+        y: below ? cellRect.bottom - box.top + 8 : cellRect.top - box.top - 8,
+        below,
+      });
+      setSelectionTick((prev) => prev + 1);
+      return;
+    }
+
+    setTableSelection(null);
+    if (tableMenuOpenRef.current) {
+      tableMenuOpenRef.current = false;
+      setTableMenuOpen(false);
+    }
+
+    // 3. 通常のテキスト選択時（セル内テキスト選択も含む）
     const { from, to, empty } = selection;
     if (empty || draggingRef.current || editor.isActive('codeBlock')) {
       if (faceRef.current !== 'link') {
@@ -411,13 +544,13 @@ export function FloatingSelectionToolbar({
 
     const band = getClipBand(container);
     const below = rectTop - band.top < 60;
-    setBar({
+    commitBarPosition({
       x: centerX,
       y: below ? rectBottom - box.top + 8 : rectTop - box.top - 8,
       below,
     });
     setSelectionTick((prev) => prev + 1);
-  }, [containerRef, editor, hidden]);
+  }, [commitBarPosition, containerRef, editor, hidden]);
 
   /**
    * 選択中ギャラリーノードの属性（形式・列数）を更新し、ノード選択状態を維持する。
@@ -512,6 +645,16 @@ export function FloatingSelectionToolbar({
   }, [editor, gallerySelection]);
 
   /**
+   * テーブル3点リーダメニューの開閉状態を同期する。
+   *
+   * @param nextOpen 新しい開閉状態
+   */
+  const handleTableMenuOpenChange = useCallback((nextOpen: boolean) => {
+    tableMenuOpenRef.current = nextOpen;
+    setTableMenuOpen(nextOpen);
+  }, []);
+
+  /**
    * 選択テキストに対してリンク入力フェイスへモーフィング遷移する。
    */
   const openLinkFace = useCallback(() => {
@@ -601,7 +744,7 @@ export function FloatingSelectionToolbar({
     return () => window.cancelAnimationFrame(frame);
   }, [galleryPickerOpen, syncPosition]);
 
-  // Tiptap の選択変更・更新およびドラッグ終了に追従してツールバーを同期
+  // Tiptap の選択変更・更新・フォーカス復帰およびドラッグ終了に追従してツールバーを同期
   useEffect(() => {
     if (!editor) {
       return;
@@ -629,7 +772,11 @@ export function FloatingSelectionToolbar({
     };
     const handleBlur = () => {
       window.requestAnimationFrame(() => {
-        if (faceRef.current === 'link' || galleryPickerOpenRef.current) {
+        if (
+          faceRef.current === 'link' ||
+          galleryPickerOpenRef.current ||
+          tableMenuOpenRef.current
+        ) {
           return;
         }
         const active = document.activeElement;
@@ -638,11 +785,13 @@ export function FloatingSelectionToolbar({
         }
         setBar(null);
         setGallerySelection(null);
+        setTableSelection(null);
       });
     };
 
     editor.on('selectionUpdate', scheduleSync);
     editor.on('transaction', scheduleSync);
+    editor.on('focus', scheduleSync);
     editor.on('blur', handleBlur);
     container?.addEventListener('pointerdown', handlePointerDown);
     document.addEventListener('pointerup', handlePointerUp);
@@ -652,6 +801,7 @@ export function FloatingSelectionToolbar({
       window.cancelAnimationFrame(frame);
       editor.off('selectionUpdate', scheduleSync);
       editor.off('transaction', scheduleSync);
+      editor.off('focus', scheduleSync);
       editor.off('blur', handleBlur);
       container?.removeEventListener('pointerdown', handlePointerDown);
       document.removeEventListener('pointerup', handlePointerUp);
@@ -776,12 +926,15 @@ export function FloatingSelectionToolbar({
 
   /**
    * ツールバー内の左右矢印キー移動および Escape 復帰を処理する。
-   * 書式フェイスおよびギャラリー設定フェイスの双方に対応する。
+   * 書式・ギャラリー設定・テーブル操作の各フェイスに対応する。
    *
    * @param event キーボードイベント
    */
   function handleToolbarKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
-    if (!gallerySelection && face === 'link') {
+    if (tableMenuOpenRef.current) {
+      return;
+    }
+    if (!gallerySelection && !tableSelection && face === 'link') {
       return;
     }
     const buttons = Array.from(
@@ -821,7 +974,7 @@ export function FloatingSelectionToolbar({
   }
 
   const toolbarOpen = Boolean(bar && editor && !hidden && !galleryPickerOpen);
-  const direction = !gallerySelection && face === 'link' ? 1 : -1;
+  const direction = !gallerySelection && !tableSelection && face === 'link' ? 1 : -1;
 
   // selectionTick を参照して選択状態変化時のアクティブ書式を最新に保つ
   const activeState =
@@ -839,6 +992,12 @@ export function FloatingSelectionToolbar({
         }
       : null;
 
+  const toolbarAriaLabel = gallerySelection
+    ? 'ギャラリー設定ツールバー'
+    : tableSelection
+      ? 'テーブル操作ツールバー'
+      : '選択テキスト書式ツールバー';
+
   return (
     <>
       <AnimatePresence>
@@ -848,11 +1007,7 @@ export function FloatingSelectionToolbar({
             ref={toolbarRef}
             data-toolbar={uid}
             role="toolbar"
-            aria-label={
-              gallerySelection
-                ? 'ギャラリー設定ツールバー'
-                : '選択テキスト書式ツールバー'
-            }
+            aria-label={toolbarAriaLabel}
             className={rteStyles.toolbar}
             data-below={bar.below || undefined}
             style={
@@ -964,6 +1119,40 @@ export function FloatingSelectionToolbar({
                     >
                       <Trash size={15} aria-hidden="true" />
                     </FloatingToolButton>
+                  </div>
+                </ToolbarFace>
+              ) : tableSelection ? (
+                <ToolbarFace
+                  key="table"
+                  direction={direction}
+                  reduced={reduced}
+                  onSize={onFaceSize}
+                >
+                  <div className={rteStyles.row}>
+                    <FloatingToolButton
+                      label="下に行を追加"
+                      pressed={false}
+                      onPress={() => editor.chain().focus().addRowAfter().run()}
+                    >
+                      <Rows2PlusBottom size={15} strokeWidth={1.75} aria-hidden="true" />
+                    </FloatingToolButton>
+                    <FloatingToolButton
+                      label="右に列を追加"
+                      pressed={false}
+                      onPress={() => editor.chain().focus().addColumnAfter().run()}
+                    >
+                      <Columns2PlusRight
+                        size={15}
+                        strokeWidth={1.75}
+                        aria-hidden="true"
+                      />
+                    </FloatingToolButton>
+                    <TableMoreMenu
+                      editor={editor}
+                      tableContext={tableSelection}
+                      open={tableMenuOpen}
+                      onOpenChange={handleTableMenuOpenChange}
+                    />
                   </div>
                 </ToolbarFace>
               ) : face === 'format' ? (

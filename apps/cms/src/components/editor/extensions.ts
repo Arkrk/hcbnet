@@ -8,6 +8,9 @@ import {
   TableRow,
 } from '@tiptap/extension-table';
 import { Markdown } from '@tiptap/markdown';
+import { Plugin, PluginKey } from '@tiptap/pm/state';
+import { CellSelection, cellAround } from '@tiptap/pm/tables';
+import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { ReactNodeViewRenderer } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import { GalleryNodeView } from './GalleryNodeView';
@@ -28,6 +31,8 @@ const CALLOUT_DEFAULT_LABEL: Record<CalloutVariant, string> = {
   important: '重要',
   warning: '注意',
 };
+
+const activeTableCellPluginKey = new PluginKey('cmsActiveTableCell');
 
 /**
  * ギャラリーディレクティブの属性文字列（例: `cols="3"`）から有効な列数を抽出する。
@@ -101,6 +106,41 @@ function parseGalleryImagesJson(raw: string | null): GalleryImageItem[] {
     return [];
   }
 }
+
+/**
+ * フォーカス中セルの視覚的ハイライト（`.activeTableCell`）を
+ * ProseMirror Decoration で軽量に付与する CMS 向けテーブル拡張。
+ */
+export const CmsTable = Table.extend({
+  addProseMirrorPlugins() {
+    const parentPlugins = this.parent?.() ?? [];
+    const activeCellPlugin = new Plugin({
+      key: activeTableCellPluginKey,
+      props: {
+        decorations(state) {
+          const { selection } = state;
+          if (selection instanceof CellSelection) {
+            return DecorationSet.empty;
+          }
+          const $cell = cellAround(selection.$from);
+          if (!$cell) {
+            return DecorationSet.empty;
+          }
+          const cellNode = state.doc.nodeAt($cell.pos);
+          if (!cellNode) {
+            return DecorationSet.empty;
+          }
+          return DecorationSet.create(state.doc, [
+            Decoration.node($cell.pos, $cell.pos + cellNode.nodeSize, {
+              class: 'activeTableCell',
+            }),
+          ]);
+        },
+      },
+    });
+    return [...parentPlugins, activeCellPlugin];
+  },
+});
 
 /**
  * テキスト（単一段落・インライン装飾）のみを許可するテーブル通常セル拡張。
@@ -790,7 +830,7 @@ export function createCmsEditorExtensions(
       inline: false,
       allowBase64: false,
     }),
-    Table.configure({
+    CmsTable.configure({
       resizable: false,
     }),
     TableRow,

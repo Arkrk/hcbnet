@@ -4,10 +4,12 @@ import type { CSSProperties } from 'react';
 import { useEffect, useRef } from 'react';
 import {
   AlertCircle,
+  CarouselH,
   DocAdd,
   EyeOff,
   Gallery,
   Globe,
+  Grid,
   Video,
 } from 'reicon-react';
 import { ButtonGroup } from '@/components/arc/button-group/button-group';
@@ -192,6 +194,18 @@ export function MarkdownSourceEditor({
                 menu={{
                   label: 'その他の構文を挿入',
                   items: [
+                    {
+                      id: 'gridGallery',
+                      label: 'グリッドギャラリー',
+                      icon: <Grid size={15} aria-hidden="true" />,
+                      onSelect: () => onOpenModal('gridGallery'),
+                    },
+                    {
+                      id: 'carouselGallery',
+                      label: 'カルーセルギャラリー',
+                      icon: <CarouselH size={15} aria-hidden="true" />,
+                      onSelect: () => onOpenModal('carouselGallery'),
+                    },
                     {
                       id: 'blockSpoiler',
                       label: 'スポイラーブロック',

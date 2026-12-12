@@ -12,6 +12,7 @@ import { Textarea } from '@/components/arc/textarea/textarea';
 import { MediaPickerDialog } from '@/components/features/media/MediaPickerDialog';
 import { extractYouTubeVideoId } from '@/lib/cms/slug';
 import type { CalloutVariant } from './extensions';
+import type { GalleryColumns, GalleryLayout } from './gallery-types';
 
 export type InsertModalKind =
   | null
@@ -21,7 +22,9 @@ export type InsertModalKind =
   | 'blockSpoiler'
   | 'inlineLink'
   | 'footnote'
-  | 'image';
+  | 'image'
+  | 'gridGallery'
+  | 'carouselGallery';
 
 export interface BlockInsertModalsProps {
   activeModal: InsertModalKind;
@@ -34,6 +37,11 @@ export interface BlockInsertModalsProps {
   onInsertFootnote: (id: string, noteText: string) => void;
   onInsertImage: (url: string, alt: string) => void;
   onInsertImages?: (images: Array<{ url: string; alt: string }>) => void;
+  onInsertGallery?: (
+    layout: GalleryLayout,
+    images: Array<{ url: string; alt: string }>,
+    columns?: GalleryColumns,
+  ) => void;
   suggestedFootnoteId?: string;
   mediaFolder?: string;
 }
@@ -45,7 +53,7 @@ const CALLOUT_OPTIONS: Array<{ value: CalloutVariant; label: string }> = [
 ];
 
 /**
- * エディタから独自ブロック（コールアウト・OGP リンクカード・YouTube・スポイラー・リンク・脚注・R2 画像）を
+ * エディタから独自ブロック（コールアウト・OGP リンクカード・YouTube・スポイラー・リンク・脚注・R2 画像・ギャラリー）を
  * 挿入するための統合モーダル群。
  *
  * @param props 表示中のモーダル種別および各種挿入コールバック
@@ -62,6 +70,7 @@ export function BlockInsertModals({
   onInsertFootnote,
   onInsertImage,
   onInsertImages,
+  onInsertGallery,
   suggestedFootnoteId = '1',
   mediaFolder = 'blog',
 }: BlockInsertModalsProps) {
@@ -138,6 +147,10 @@ export function BlockInsertModals({
   }
 
   const effectiveFootnoteId = footnoteId.trim() || suggestedFootnoteId;
+  const isGalleryModal =
+    activeModal === 'gridGallery' || activeModal === 'carouselGallery';
+  const galleryLayout: GalleryLayout =
+    activeModal === 'carouselGallery' ? 'carousel' : 'grid';
 
   return (
     <>
@@ -562,6 +575,32 @@ export function BlockInsertModals({
               onInsertImage(image.url, image.alt);
             }
           }
+        }}
+      />
+
+      {/* ギャラリー（グリッド / カルーセル）用の画像選択・アップロードモーダル */}
+      <MediaPickerDialog
+        open={isGalleryModal}
+        onOpenChange={(open) => {
+          if (!open) closeAndReset();
+        }}
+        folder={mediaFolder}
+        title={
+          galleryLayout === 'carousel'
+            ? 'カルーセルギャラリーへ画像を選択'
+            : 'グリッドギャラリーへ画像を選択'
+        }
+        multiple
+        onSelect={(url, key) => {
+          const fallbackAlt = key?.split('/').pop()?.replace(/\.[^.]+$/, '') ?? '画像';
+          onInsertGallery?.(galleryLayout, [{ url, alt: fallbackAlt }], 3);
+        }}
+        onSelectMultiple={(selectedItems) => {
+          const images = selectedItems.map((entry) => ({
+            url: entry.url,
+            alt: entry.key.split('/').pop()?.replace(/\.[^.]+$/, '') ?? '画像',
+          }));
+          onInsertGallery?.(galleryLayout, images, 3);
         }}
       />
     </>

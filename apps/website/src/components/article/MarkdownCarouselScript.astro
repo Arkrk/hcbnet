@@ -1,0 +1,28 @@
+---
+/**
+ * 記事本文に含まれる Markdown カルーセル（`.md-carousel`）を初期化する軽量スクリプトコンポーネント。
+ * Astro の初回読み込みおよび View Transitions（`astro:page-load`）の双方に対応し、
+ * ページ内にカルーセルが存在しない場合は即座に終了する。
+ */
+---
+
+<script>
+  import { initMarkdownCarousels } from '@hcbnet/markdown/client';
+
+  let cleanupCarousels: (() => void) | null = null;
+
+  /**
+   * 現在のドキュメント内の全 Markdown カルーセルを安全に再初期化する。
+   */
+  function mountMarkdownCarousels() {
+    cleanupCarousels?.();
+    cleanupCarousels = initMarkdownCarousels(document);
+  }
+
+  mountMarkdownCarousels();
+  document.addEventListener('astro:page-load', mountMarkdownCarousels);
+  document.addEventListener('astro:before-swap', () => {
+    cleanupCarousels?.();
+    cleanupCarousels = null;
+  });
+</script>

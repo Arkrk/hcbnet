@@ -1,8 +1,13 @@
-import type { Root, Content, Paragraph, Text } from 'mdast';
+import type { Element, ElementContent } from 'hast';
+import type { Root, Content, Image, Paragraph, Text } from 'mdast';
 import { toString as mdastToString } from 'mdast-util-to-string';
 import { visit } from 'unist-util-visit';
 import type { CalloutType } from '@hcbnet/types';
-import { extractYoutubeId, parseSafeHttpUrl } from '../utils/url.js';
+import {
+  extractYoutubeId,
+  parseSafeHttpUrl,
+  parseSafeImageUrl,
+} from '../utils/url.js';
 
 interface DirectiveNode {
   type: 'containerDirective' | 'leafDirective' | 'textDirective';
@@ -12,6 +17,11 @@ interface DirectiveNode {
   data?: Record<string, unknown>;
 }
 
+interface GalleryImageEntry {
+  src: string;
+  alt: string;
+}
+
 const CALLOUT_TYPES = new Set<CalloutType>(['note', 'important', 'warning']);
 
 const CALLOUT_DEFAULT_TITLES: Record<CalloutType, string> = {
@@ -19,6 +29,10 @@ const CALLOUT_DEFAULT_TITLES: Record<CalloutType, string> = {
   important: 'IMPORTANT',
   warning: 'WARNING',
 };
+
+const GALLERY_MIN_COLS = 2;
+const GALLERY_MAX_COLS = 4;
+const GALLERY_DEFAULT_COLS = 3;
 
 /**
  * 任意のMDASTノードが `remark-directive` によって生成されたディレクティブノードかどうかを判定する型ガード。
@@ -106,7 +120,77 @@ function makeCalloutHeaderNode(type: CalloutType, title: string): Paragraph {
 }
 
 /**
- * 独自のMarkdownディレクティブ構文（コールアウト・ブロック/インラインネタバレ・YouTube埋め込み・リンクカード）を
+ * グリッドギャラリーの列数属性を解析し、`2`〜`4` の安全な整数値へ正規化する。
+ *
+ * @param rawCols 属性から読み取った列数文字列
+ * @returns クランプ済みの列数（既定値: `3`）
+ */
+function normalizeGalleryCols(rawCols?: string | null): number {
+  if (!rawCols) return GALLERY_DEFAULT_COLS;
+  const parsed = Number.parseInt(rawCols.trim(), 10);
+  if (!Number.isFinite(parsed)) return GALLERY_DEFAULT_COLS;
+  return Math.min(GALLERY_MAX_COLS, Math.max(GALLERY_MIN_COLS, parsed));
+}
+
+/**
+ * ギャラリーディレクティブ配下に含まれる Markdown 画像ノード（`![alt](url)`）を出現順に抽出し、
+ * 安全な URL のみを持つ配列を返す。
+ *
+ * @param node コンテナディレクティブノード
+ * @returns 安全な画像エントリ配列
+ */
+function extractGalleryImages(node: DirectiveNode): GalleryImageEntry[] {
+  const images: GalleryImageEntry[] = [];
+  visit(node as unknown as Root, 'image', (imgNode) => {
+    const typed = imgNode as Image;
+    const safeSrc = parseSafeImageUrl(typed.url ?? '');
+    if (!safeSrc) return;
+    images.push({
+      src: safeSrc,
+      alt: (typed.alt ?? '').trim(),
+    });
+  });
+  return images;
+}
+
+/**
+ * カルーセルの前後ボタン内に配置するインラインシェブロン SVG の HAST 要素を生成する。
+ *
+ * @param direction `'previous'`（左向き）または `'next'`（右向き）
+ * @returns `<svg>` HAST 要素オブジェクト
+ */
+function makeCarouselChevronSvg(direction: 'previous' | 'next'): Element {
+  return {
+    type: 'element',
+    tagName: 'svg',
+    properties: {
+      xmlns: 'http://www.w3.org/2000/svg',
+      width: '18',
+      height: '18',
+      viewBox: '0 0 24 24',
+      fill: 'none',
+      stroke: 'currentColor',
+      strokeWidth: '1.85',
+      strokeLinecap: 'round',
+      strokeLinejoin: 'round',
+      'aria-hidden': 'true',
+    },
+    children: [
+      {
+        type: 'element',
+        tagName: 'path',
+        properties: {
+          d: direction === 'previous' ? 'M15 6l-6 6 6 6' : 'M9 6l6 6-6 6',
+        },
+        children: [],
+      },
+    ],
+  };
+}
+
+/**
+ * 独自のMarkdownディレクティブ構文（コールアウト・ブロック/インラインネタバレ・YouTube埋め込み・
+ * リンクカード・グリッドギャラリー・カルーセルギャラリー）を
  * HTML変換用の `data.hName` / `data.hProperties` 付きMDASTノードへ変換する remark プラグインを生成する。
  *
  * @returns MDASTツリーを変換するプラグイン関数
@@ -293,6 +377,201 @@ export function remarkCustomDirectives() {
             className: ['md-link-card-placeholder'],
             'data-url': parsed.href,
           },
+        };
+        node.children = [];
+        return;
+      }
+
+      // 6. Grid Gallery: :::gallery{cols="3"}
+      if (node.type === 'containerDirective' && node.name === 'gallery') {
+        const images = extractGalleryImages(node);
+        if (images.length === 0) {
+          if (parent && typeof index === 'number') {
+            parent.children[index] = {
+              type: 'paragraph',
+              data: {
+                hName: 'p',
+                hProperties: { className: ['md-directive-error'] },
+              },
+              children: [
+                {
+                  type: 'text',
+                  value: 'グリッドギャラリーに表示できる有効な画像がありません。',
+                },
+              ],
+            };
+          }
+          return;
+        }
+
+        const cols = normalizeGalleryCols(
+          node.attributes?.cols ?? node.attributes?.columns,
+        );
+
+        const gridChildren: ElementContent[] = images.map((image) => ({
+          type: 'element',
+          tagName: 'figure',
+          properties: {
+            className: ['md-gallery-item'],
+          },
+          children: [
+            {
+              type: 'element',
+              tagName: 'img',
+              properties: {
+                className: ['md-gallery-img'],
+                src: image.src,
+                alt: image.alt,
+                loading: 'lazy',
+                decoding: 'async',
+              },
+              children: [],
+            },
+          ],
+        }));
+
+        node.data = {
+          hName: 'div',
+          hProperties: {
+            className: ['md-gallery', 'md-gallery-grid'],
+            'data-gallery': 'grid',
+            'data-gallery-cols': String(cols),
+            style: `--md-gallery-cols: ${cols};`,
+            role: 'region',
+            'aria-label': `画像ギャラリー（${images.length}枚）`,
+          },
+          hChildren: gridChildren,
+        };
+        node.children = [];
+        return;
+      }
+
+      // 7. Carousel Gallery: :::carousel
+      if (node.type === 'containerDirective' && node.name === 'carousel') {
+        const images = extractGalleryImages(node);
+        if (images.length === 0) {
+          if (parent && typeof index === 'number') {
+            parent.children[index] = {
+              type: 'paragraph',
+              data: {
+                hName: 'p',
+                hProperties: { className: ['md-directive-error'] },
+              },
+              children: [
+                {
+                  type: 'text',
+                  value: 'カルーセルギャラリーに表示できる有効な画像がありません。',
+                },
+              ],
+            };
+          }
+          return;
+        }
+
+        const total = images.length;
+        const hasMultiple = total > 1;
+        const stageChildren: ElementContent[] = [];
+
+        // 左右スクロールボタンはアクセシビリティ指針に従い DOM 順でトラックの前に配置
+        if (hasMultiple) {
+          stageChildren.push({
+            type: 'element',
+            tagName: 'div',
+            properties: {
+              className: ['md-carousel-controls'],
+            },
+            children: [
+              {
+                type: 'element',
+                tagName: 'button',
+                properties: {
+                  type: 'button',
+                  className: ['md-carousel-btn', 'md-carousel-btn-prev'],
+                  'data-direction': 'previous',
+                  'aria-label': '左へスクロール',
+                },
+                children: [makeCarouselChevronSvg('previous')],
+              },
+              {
+                type: 'element',
+                tagName: 'button',
+                properties: {
+                  type: 'button',
+                  className: ['md-carousel-btn', 'md-carousel-btn-next'],
+                  'data-direction': 'next',
+                  'aria-label': '右へスクロール',
+                },
+                children: [makeCarouselChevronSvg('next')],
+              },
+            ],
+          });
+        }
+
+        stageChildren.push({
+          type: 'element',
+          tagName: 'div',
+          properties: {
+            className: ['md-carousel-track'],
+            tabIndex: 0,
+            role: 'group',
+            'aria-label': '画像一覧',
+          },
+          children: images.map((image, idx) => ({
+            type: 'element',
+            tagName: 'figure',
+            properties: {
+              className: ['md-carousel-slide'],
+              role: 'group',
+              'aria-roledescription': 'slide',
+              'aria-label': `${idx + 1} / ${total}`,
+            },
+            children: [
+              {
+                type: 'element',
+                tagName: 'img',
+                properties: {
+                  className: ['md-gallery-img'],
+                  src: image.src,
+                  alt: image.alt,
+                  loading: 'lazy',
+                  decoding: 'async',
+                },
+                children: [],
+              },
+            ],
+          })),
+        });
+
+        const sectionChildren: ElementContent[] = [
+          {
+            type: 'element',
+            tagName: 'div',
+            properties: {
+              className: ['md-carousel-stage'],
+            },
+            children: stageChildren,
+          },
+          {
+            type: 'element',
+            tagName: 'p',
+            properties: {
+              className: ['md-visually-hidden'],
+              role: 'status',
+              'aria-live': 'polite',
+            },
+            children: [],
+          },
+        ];
+
+        node.data = {
+          hName: 'section',
+          hProperties: {
+            className: ['md-gallery', 'md-carousel'],
+            'data-gallery': 'carousel',
+            'aria-roledescription': 'carousel',
+            'aria-label': `画像カルーセル（${total}枚）`,
+          },
+          hChildren: sectionChildren,
         };
         node.children = [];
       }

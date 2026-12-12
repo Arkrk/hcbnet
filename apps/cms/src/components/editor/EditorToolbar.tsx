@@ -6,12 +6,14 @@ import { Strikethrough } from 'lucide-react';
 import {
   AlertCircle,
   Bold,
+  CarouselH,
   Code,
   CodeSquare,
   DocAdd,
   EyeOff,
   Gallery,
   Globe,
+  Grid,
   Grid2,
   Italic,
   Link2,
@@ -434,6 +436,18 @@ export function EditorToolbar({
             menu={{
               label: 'その他のブロックを挿入',
               items: [
+                {
+                  id: 'gridGallery',
+                  label: 'グリッドギャラリー',
+                  icon: <Grid size={15} aria-hidden="true" />,
+                  onSelect: () => onOpenModal('gridGallery'),
+                },
+                {
+                  id: 'carouselGallery',
+                  label: 'カルーセルギャラリー',
+                  icon: <CarouselH size={15} aria-hidden="true" />,
+                  onSelect: () => onOpenModal('carouselGallery'),
+                },
                 {
                   id: 'linkCard',
                   label: 'OGP リンクカード',

@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { renderMarkdown } from './pipeline.js';
-import { extractYoutubeId, isSafeHttpUrl } from './utils/url.js';
+import {
+  extractYoutubeId,
+  isSafeHttpUrl,
+  parseSafeImageUrl,
+} from './utils/url.js';
 
 describe('url helpers', () => {
   it('validates http/https URLs and rejects unsafe schemes', () => {
@@ -8,6 +12,16 @@ describe('url helpers', () => {
     expect(isSafeHttpUrl('http://example.com')).toBe(true);
     expect(isSafeHttpUrl('javascript:alert(1)')).toBe(false);
     expect(isSafeHttpUrl('data:text/html,<script>')).toBe(false);
+  });
+
+  it('validates safe image URLs including relative paths', () => {
+    expect(parseSafeImageUrl('https://cdn.example.com/blog/a.webp')).toBe(
+      'https://cdn.example.com/blog/a.webp',
+    );
+    expect(parseSafeImageUrl('/images/sample.png')).toBe('/images/sample.png');
+    expect(parseSafeImageUrl('//evil.example.com/x.png')).toBeNull();
+    expect(parseSafeImageUrl('javascript:alert(1)')).toBeNull();
+    expect(parseSafeImageUrl('data:image/svg+xml,<svg>')).toBeNull();
   });
 
   it('extracts YouTube video IDs safely', () => {
@@ -19,7 +33,7 @@ describe('url helpers', () => {
   });
 });
 
-describe('renderMarkdown (14 elements)', () => {
+describe('renderMarkdown (16 elements)', () => {
   it('1. renders h2-h5 headings with slugs, anchor links, and ToC extraction', async () => {
     const md = `
 ## セクション1
@@ -174,5 +188,55 @@ const hello: string = 'world';
     expect(html).toContain('<details class="md-spoiler-block" data-spoiler="block">');
     expect(html).toContain('<summary class="md-spoiler-summary">第10話のネタバレ</summary>');
     expect(html).toContain('主人公が覚醒します。');
+  });
+
+  it('15. renders grid gallery with configurable columns and filters unsafe URLs', async () => {
+    const md = `
+:::gallery{cols="4"}
+![写真1](https://cdn.example.com/blog/1.webp)
+![写真2](https://cdn.example.com/blog/2.webp)
+![危険](javascript:alert(1))
+:::
+
+:::gallery{cols="9"}
+![写真3](https://cdn.example.com/blog/3.webp)
+:::
+
+:::gallery
+テキストのみで画像なし
+:::
+`;
+    const { html } = await renderMarkdown(md);
+    expect(html).toContain('class="md-gallery md-gallery-grid"');
+    expect(html).toContain('data-gallery="grid"');
+    expect(html).toContain('data-gallery-cols="4"');
+    expect(html).toContain('--md-gallery-cols: 4;');
+    expect(html).toContain('class="md-gallery-img"');
+    expect(html).toContain('https://cdn.example.com/blog/1.webp');
+    expect(html).toContain('https://cdn.example.com/blog/2.webp');
+    expect(html).not.toContain('javascript:alert(1)');
+    expect(html).toContain('class="md-directive-error"');
+  });
+
+  it('16. renders accessible continuous horizontal carousel gallery with controls and live status', async () => {
+    const md = `
+:::carousel
+![スライド1](https://cdn.example.com/blog/a.webp)
+![スライド2](https://cdn.example.com/blog/b.webp)
+![スライド3](https://cdn.example.com/blog/c.webp)
+:::
+`;
+    const { html } = await renderMarkdown(md);
+    expect(html).toContain('class="md-gallery md-carousel"');
+    expect(html).toContain('aria-roledescription="carousel"');
+    expect(html).toContain('data-direction="previous"');
+    expect(html).toContain('data-direction="next"');
+    expect(html).toContain('class="md-carousel-track"');
+    expect(html).toContain('aria-roledescription="slide"');
+    expect(html).toContain('aria-label="1 / 3"');
+    expect(html).toContain('aria-label="3 / 3"');
+    expect(html).toContain('class="md-gallery-img"');
+    expect(html).toContain('role="status"');
+    expect(html).not.toContain('md-carousel-markers');
   });
 });

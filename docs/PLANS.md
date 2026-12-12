@@ -72,13 +72,13 @@
   * `LikeButton.tsx`: 記事のいいねカウント表示・押下処理
   * `DetailModal.tsx`: `girls` / `gadgets` クリック時の拡大画像＆解説表示モーダル
   * `SpotifyWidget.tsx`: トップページの再生中・直近再生曲表示カード
-* `article/`: 記事詳細ページ用部品（`TableOfContents.astro`, `FootnotePopoverScript.astro`, `CodeCopyScript.astro`）
+* `article/`: 記事詳細ページ用部品（`TableOfContents.astro`, `FootnotePopoverScript.astro`, `CodeCopyScript.astro`, `MarkdownCarouselScript.astro`, `ArticleContent.astro`）
 
 #### CMS側コンポーネント構成 (`apps/cms/src/components/`)
 * `ui/`: Arc UI から導入した汎用プリミティブ部品（`Button`, `Dialog`, `Tabs`, `Switch`, `Toast` 等）
 * `auth/`: GitHub OAuth 認証部品（`GitHubLoginButton`, `LogoutButton`）
 * `layout/`: 管理画面の骨格（`AppSidebar`, `PageHeader`, `ThemeSwitcher`, `SplitPaneLayout`）
-* `editor/`: 執筆・プレビュー関連部品（`RichEditor`, `EditorToolbar`, `MarkdownSourceEditor`, `LivePreview`, `BlockInsertModals`）
+* `editor/`: 執筆・プレビュー関連部品（`RichEditor`, `EditorToolbar`, `MarkdownSourceEditor`, `LivePreview`, `BlockInsertModals`, `GalleryNodeView`）
 * `features/`: ドメイン固有の業務部品
   * `posts/`: `PostForm`, `CategorySelect`, `TechStackTagInput`, `PublishActionBar`
   * `gallery/`: `ImageDropzone`, `GirlCardItem`, `GadgetCardItem`, `GalleryOrderList`
@@ -134,10 +134,13 @@ GitHub OAuth ログイン後、左サイドバーから全コンテンツへシ�
 | **脚注** | 本文: `[^1]`<br>末尾: `[^1]: 解説` | `remark-gfm` で末尾に静的HTML出力しつつ、PCホバー・スマホタップでWikipedia風のポップオーバーを表示 |
 | **YouTube埋め込み** | `::youtube[videoId]` | `remark-directive` のリーフディレクティブでパース。16:9アスペクト比を維持したレスポンシブ埋め込みプレイヤーに変換（遅延読み込み対応） |
 | **ネタバレ隠し** | インライン: `:spoiler[テキスト]`<br>ブロック: `:::spoiler{title="..."}` | インラインは `filter: blur()` で隠しクリック解除、ブロックは標準 `<details>/<summary>` に変換（SEOクローラーも認識可能） |
+| **グリッドギャラリー** | `:::gallery{cols="3"}`<br>`![alt](url)`<br>`:::` | `remark-directive` のコンテナディレクティブでパース。列数（`2` / `3` / `4`）を指定でき、外周角丸・2px ギャップで `object-fit: cover` 表示する正方形（`1:1`）モザイクグリッドに変換 |
+| **カルーセルギャラリー** | `:::carousel`<br>`![alt](url)`<br>`:::` | `remark-directive` のコンテナディレクティブでパース。元のアスペクト比を維持したまま横に連続する画像を左右スクロール（＋左右スクロールボタン）で閲覧できるアクセシブルなカルーセルに変換 |
 
 ### 5.2 リッチエディタ（Tiptap 3）との連携
-* Tiptap 3 と `@tiptap/markdown` をベースに、コールアウト・ブロックリンク・YouTube埋め込み・ネタバレ用のカスタムNode/Markを実装する。
-* エディタ上部のツールバーおよびスラッシュコマンド（`/`）から、各ブロックを直感的に挿入できるようにする。
+* Tiptap 3 と `@tiptap/markdown` をベースに、コールアウト・ブロックリンク・YouTube埋め込み・ネタバレ・画像ギャラリー（グリッド／カルーセル）用のカスタムNode/Markを実装する。
+* スラッシュコマンド（`/`）およびモバイル用ツールバーから、各ブロックを直感的に挿入できるようにする。
+* ギャラリーブロックは専用 NodeView（`GalleryNodeView`）上で列数変更、形式切替、メディアピッカーやファイルドロップによる画像追加、ドラッグ＆ドロップ／キーボードでの並べ替え、個別削除を行えるようにする。
 * ブロックリンクやYouTube埋め込みは、CMS側の専用APIルート経由でOGP情報や動画タイトルをリアルタイム取得し、エディタ内でもリッチなカードとしてプレビュー表示する。
 
 ### 5.3 その他の動的機能（SSG最適化設計）

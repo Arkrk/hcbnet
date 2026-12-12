@@ -3,6 +3,7 @@ export type { OgpResolver } from './plugins/rehype-link-card.js';
 export {
   parseSafeHttpUrl,
   isSafeHttpUrl,
+  parseSafeImageUrl,
   extractHostname,
   getFaviconUrl,
   extractYoutubeId,

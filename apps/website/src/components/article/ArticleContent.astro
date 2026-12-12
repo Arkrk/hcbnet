@@ -1,0 +1,17 @@
+---
+/**
+ * `@hcbnet/markdown` の `renderMarkdown()` で生成した静的 HTML を、
+ * 共通の `.md-content` スタイル付きで描画する記事本文コンポーネント。
+ * グリッドギャラリー・カルーセルギャラリーを含む全独自ブロックに対応する。
+ */
+export interface Props {
+  /** `renderMarkdown()` から返された HTML 文字列 */
+  html: string;
+  /** 追加のコンテナクラス名（任意） */
+  class?: string;
+}
+
+const { html, class: className } = Astro.props;
+---
+
+<div class:list={['md-content', className]} set:html={html} />

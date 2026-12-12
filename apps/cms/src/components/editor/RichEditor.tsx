@@ -23,6 +23,12 @@ import {
   type CalloutVariant,
 } from './extensions';
 import { FloatingSelectionToolbar } from './FloatingSelectionToolbar';
+import {
+  serializeGalleryMarkdown,
+  type GalleryColumns,
+  type GalleryLayout,
+} from './gallery-types';
+import { GalleryMediaFolderContext } from './GalleryNodeView';
 import { LivePreview } from './LivePreview';
 import { MarkdownSourceEditor } from './MarkdownSourceEditor';
 import {
@@ -367,6 +373,14 @@ export function RichEditor({
   // ProseMirror の handleDrop クロージャが常に最新ハンドラを呼び出せるよう同期する
   useEffect(() => {
     dropImageHandlerRef.current = (view: EditorView, event: DragEvent) => {
+      // ギャラリー NodeView 上へのドロップは GalleryNodeView 側で追加処理する
+      if (
+        event.target instanceof Element &&
+        event.target.closest('[data-gallery-node="true"]')
+      ) {
+        return false;
+      }
+
       const files = Array.from(event.dataTransfer?.files ?? []).filter((file) =>
         file.type.startsWith('image/'),
       );
@@ -576,6 +590,12 @@ export function RichEditor({
           break;
         case 'image':
           setActiveModal('image');
+          break;
+        case 'gridGallery':
+          setActiveModal('gridGallery');
+          break;
+        case 'carouselGallery':
+          setActiveModal('carouselGallery');
           break;
         case 'callout':
           setActiveModal('callout');
@@ -802,6 +822,45 @@ export function RichEditor({
   }
 
   /**
+   * グリッドギャラリーまたはカルーセルギャラリーブロックを現在のモードに応じて挿入する。
+   *
+   * @param layout ギャラリーの表示形式（`'grid'` または `'carousel'`）
+   * @param images 挿入する画像配列（URL と代替テキスト）
+   * @param columns グリッド形式時の列数（既定値: `3`）
+   */
+  function handleInsertGallery(
+    layout: GalleryLayout,
+    images: Array<{ url: string; alt: string }>,
+    columns: GalleryColumns = 3,
+  ) {
+    if (images.length === 0) {
+      return;
+    }
+    const galleryItems = images.map((image) => ({
+      src: image.url,
+      alt: image.alt,
+    }));
+    if (mode === 'markdown' || !editor) {
+      appendMarkdownInSourceMode(
+        serializeGalleryMarkdown(layout, galleryItems, columns),
+      );
+      return;
+    }
+    editor
+      .chain()
+      .focus()
+      .insertContent({
+        type: 'imageGallery',
+        attrs: {
+          layout,
+          columns,
+          images: galleryItems,
+        },
+      })
+      .run();
+  }
+
+  /**
    * ファイルドラッグ中にブラウザ既定のファイルオープン動作のみ抑止する。
    * 挿入位置の水平ボーダー描画は Tiptap 標準の Dropcursor に委ねる。
    *
@@ -823,7 +882,9 @@ export function RichEditor({
   function handleRichDrop(event: React.DragEvent<HTMLDivElement>) {
     if (
       event.defaultPrevented ||
-      handledDropEventRef.current === event.nativeEvent
+      handledDropEventRef.current === event.nativeEvent ||
+      (event.target instanceof Element &&
+        event.target.closest('[data-gallery-node="true"]'))
     ) {
       handledDropEventRef.current = null;
       return;
@@ -895,7 +956,9 @@ export function RichEditor({
         containerRef={richContainerRef}
         variant={variant}
       />
-      <EditorContent editor={editor} style={{ minHeight }} />
+      <GalleryMediaFolderContext.Provider value={mediaFolder}>
+        <EditorContent editor={editor} style={{ minHeight }} />
+      </GalleryMediaFolderContext.Provider>
 
       <FloatingSelectionToolbar
         editor={editor}
@@ -903,6 +966,7 @@ export function RichEditor({
         inTable={inTable}
         hidden={slashOpen}
         linkTriggerTick={selectionLinkTick}
+        mediaFolder={mediaFolder}
       />
       {slashOpen && slashState ? (
         <SlashCommandMenu
@@ -986,6 +1050,7 @@ export function RichEditor({
         onInsertFootnote={handleInsertFootnote}
         onInsertImage={handleInsertImage}
         onInsertImages={handleInsertImages}
+        onInsertGallery={handleInsertGallery}
         suggestedFootnoteId={suggestedFootnoteId}
         mediaFolder={mediaFolder}
       />

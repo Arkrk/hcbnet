@@ -6,11 +6,13 @@ import { AnimatePresence, animate, motion, useMotionValue, useReducedMotion } fr
 import type { AnimationPlaybackControls, Transition } from 'motion/react';
 import {
   AlertCircle,
+  CarouselH,
   CodeSquare,
   DocAdd,
   EyeOff,
   Gallery,
   Globe,
+  Grid,
   Grid2,
   Minus,
   OrderedList,
@@ -123,6 +125,22 @@ export const SLASH_COMMANDS: SlashCommandItem[] = [
     icon: <Gallery size={16} aria-hidden="true" />,
   },
   {
+    id: 'gridGallery',
+    label: 'グリッドギャラリー',
+    hint: ':::gallery',
+    description: '複数画像を正方形グリッドで並べる',
+    keywords: ['gallery', 'grid', 'photo', 'image', 'ギャラリー', 'グリッド', '画像'],
+    icon: <Grid size={16} aria-hidden="true" />,
+  },
+  {
+    id: 'carouselGallery',
+    label: 'カルーセルギャラリー',
+    hint: ':::carousel',
+    description: '複数画像を元の比率で横スクロール表示する',
+    keywords: ['carousel', 'slider', 'gallery', 'photo', 'カルーセル', 'スライド', 'ギャラリー'],
+    icon: <CarouselH size={16} aria-hidden="true" />,
+  },
+  {
     id: 'callout',
     label: 'コールアウト',
     hint: ':::note',
@@ -173,7 +191,7 @@ export interface SlashCommandMenuProps {
   onClose: () => void;
 }
 
-const POPOVER_WIDTH = 256;
+const POPOVER_WIDTH = 304;
 const POPOVER_MAX_HEIGHT = 320;
 const OPTION_ROW_HEIGHT = 34;
 const PANEL_BODY_PADDING_Y = 12;
@@ -204,15 +222,16 @@ const GLIDE = createDampedSpring(spring.morph.visualDuration);
 const GROW = createDampedSpring(spring.smooth.visualDuration);
 
 /**
- * キャレットのビューポート座標から、画面端ではみ出さない安全なポップオーバー位置と
+ * キャレットのビューポート座標から、画面端ではみ出さない安全なポップオーバー位置・幅と
  * 上下どちらに開くべきかを計算する。
  *
  * @param anchor キャレットのクライアント座標（left, top, bottom）
- * @returns `position: fixed` の `left` / `top`、上開きフラグ、許容最大高さ
+ * @returns `position: fixed` の `left` / `top` / `width`、上開きフラグ、許容最大高さ
  */
 function computeSlashGeometry(anchor: SlashMenuAnchor): {
   left: number;
   top: number;
+  width: number;
   above: boolean;
   maxHeight: number;
 } {
@@ -220,6 +239,7 @@ function computeSlashGeometry(anchor: SlashMenuAnchor): {
     return {
       left: anchor.left,
       top: anchor.bottom + CARET_GAP,
+      width: POPOVER_WIDTH,
       above: false,
       maxHeight: POPOVER_MAX_HEIGHT,
     };
@@ -242,6 +262,7 @@ function computeSlashGeometry(anchor: SlashMenuAnchor): {
   return {
     left: clampedLeft,
     top: above ? anchor.top - CARET_GAP : anchor.bottom + CARET_GAP,
+    width: menuWidth,
     above,
     maxHeight: Math.max(150, Math.min(POPOVER_MAX_HEIGHT, room)),
   };
@@ -397,7 +418,7 @@ export function SlashCommandMenu({
           style={{
             position: 'fixed',
             zIndex: 50,
-            width: POPOVER_WIDTH,
+            width: geometry.width,
             left: geometry.left,
             top: geometry.top,
             height: panelHeight,
@@ -436,6 +457,7 @@ export function SlashCommandMenu({
               role="listbox"
               aria-label="ブロック挿入コマンド"
               className={rteStyles.slashList}
+              style={{ gridTemplateColumns: 'minmax(0, 1fr)' }}
             >
               <motion.li
                 aria-hidden="true"
@@ -451,6 +473,7 @@ export function SlashCommandMenu({
                   data-index={index}
                   title={item.description}
                   className={rteStyles.slashOption}
+                  style={{ minWidth: 0 }}
                   onPointerMove={() => {
                     if (index !== safeIndex) {
                       pointerMoveRef.current = true;

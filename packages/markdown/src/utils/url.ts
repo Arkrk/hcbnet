@@ -32,6 +32,23 @@ export function isSafeHttpUrl(raw: string): boolean {
 }
 
 /**
+ * 画像の `src` 属性として安全に利用できる URL 文字列かを検証・正規化する。
+ * `http:` / `https:` スキームの絶対 URL、または `/` 始まり（プロトコル相対 `//` 除く）のサイト内パスを許可する。
+ *
+ * @param raw 検証対象の画像 URL 文字列
+ * @returns 安全と判定された正規化済み URL 文字列、無効な場合は `null`
+ */
+export function parseSafeImageUrl(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
+    return trimmed;
+  }
+  const parsed = parseSafeHttpUrl(trimmed);
+  return parsed ? parsed.href : null;
+}
+
+/**
  * 安全な HTTP / HTTPS URL 文字列からホスト名（ドメイン部分）を抽出する。
  *
  * @param raw 対象のURL文字列

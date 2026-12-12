@@ -8,7 +8,18 @@ import {
   TableRow,
 } from '@tiptap/extension-table';
 import { Markdown } from '@tiptap/markdown';
+import { ReactNodeViewRenderer } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
+import { GalleryNodeView } from './GalleryNodeView';
+import {
+  normalizeGalleryColumns,
+  serializeGalleryMarkdown,
+  type GalleryColumns,
+  type GalleryImageItem,
+  type GalleryLayout,
+} from './gallery-types';
+
+export type { GalleryColumns, GalleryImageItem, GalleryLayout };
 
 export type CalloutVariant = 'note' | 'important' | 'warning';
 
@@ -17,6 +28,79 @@ const CALLOUT_DEFAULT_LABEL: Record<CalloutVariant, string> = {
   important: '重要',
   warning: '注意',
 };
+
+/**
+ * ギャラリーディレクティブの属性文字列（例: `cols="3"`）から有効な列数を抽出する。
+ *
+ * @param attrString `{...}` 内部の属性文字列
+ * @returns 正規化済みの列数（`2` / `3` / `4`）
+ */
+function parseGalleryColumnsAttr(attrString: string | undefined): GalleryColumns {
+  if (!attrString) {
+    return 3;
+  }
+  const match = attrString.match(/(?:cols|columns)\s*=\s*(?:"(\d+)"|'(\d+)'|(\d+))/i);
+  const raw = match?.[1] ?? match?.[2] ?? match?.[3];
+  return normalizeGalleryColumns(raw);
+}
+
+/**
+ * ギャラリーディレクティブ本文に含まれる Markdown 画像記法（`![alt](url)`）をすべて抽出する。
+ * 安全なプロトコル（`http:` / `https:` / 先頭単独 `/`）を持つ画像のみを保持する。
+ *
+ * @param body ディレクティブ内部のテキスト
+ * @returns 抽出された画像アイテム配列
+ */
+function parseGalleryImagesFromBody(body: string): GalleryImageItem[] {
+  const images: GalleryImageItem[] = [];
+  const pattern =
+    /!\[((?:\\.|[^\]])*)\]\(\s*(?:<([^>\r\n]+)>|([^\s)\r\n]+))(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)/g;
+  for (const match of body.matchAll(pattern)) {
+    const rawAlt = match[1] ?? '';
+    const rawSrc = (match[2] ?? match[3] ?? '').trim();
+    const isSafeUrl =
+      /^https?:\/\//i.test(rawSrc) ||
+      (rawSrc.startsWith('/') && !rawSrc.startsWith('//'));
+    if (!isSafeUrl) {
+      continue;
+    }
+    const alt = rawAlt.replace(/\\([\]\\])/g, '$1').trim();
+    images.push({ src: rawSrc, alt });
+  }
+  return images;
+}
+
+/**
+ * HTML 属性 `data-gallery-images` にシリアライズされた JSON 文字列を画像配列へ安全に復元する。
+ *
+ * @param raw JSON 文字列または `null`
+ * @returns 復元された画像アイテム配列
+ */
+function parseGalleryImagesJson(raw: string | null): GalleryImageItem[] {
+  if (!raw) {
+    return [];
+  }
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) {
+      return [];
+    }
+    return parsed
+      .filter(
+        (entry): entry is { src: string; alt?: string } =>
+          typeof entry === 'object' &&
+          entry !== null &&
+          typeof (entry as { src?: unknown }).src === 'string' &&
+          (entry as { src: string }).src.trim().length > 0,
+      )
+      .map((entry) => ({
+        src: entry.src.trim(),
+        alt: typeof entry.alt === 'string' ? entry.alt : '',
+      }));
+  } catch {
+    return [];
+  }
+}
 
 /**
  * テキスト（単一段落・インライン装飾）のみを許可するテーブル通常セル拡張。
@@ -535,6 +619,127 @@ export const LinkCardExtension = Node.create({
 });
 
 /**
+ * 独自 Markdown 構文の画像ギャラリー（`:::gallery{cols="3"}` / `:::carousel`）を
+ * Tiptap 3 リッチエディタ上で視覚的に編集・並べ替え・双方向変換するためのカスタムアトムノード。
+ */
+export const ImageGalleryExtension = Node.create({
+  name: 'imageGallery',
+  group: 'block',
+  atom: true,
+  selectable: true,
+  draggable: false,
+
+  addAttributes() {
+    return {
+      layout: {
+        default: 'grid' as GalleryLayout,
+        parseHTML: (element) =>
+          element.getAttribute('data-gallery-layout') === 'carousel'
+            ? 'carousel'
+            : 'grid',
+        renderHTML: (attributes) => ({
+          'data-gallery-layout':
+            attributes.layout === 'carousel' ? 'carousel' : 'grid',
+        }),
+      },
+      columns: {
+        default: 3 as GalleryColumns,
+        parseHTML: (element) =>
+          normalizeGalleryColumns(element.getAttribute('data-gallery-cols')),
+        renderHTML: (attributes) => ({
+          'data-gallery-cols': String(normalizeGalleryColumns(attributes.columns)),
+        }),
+      },
+      images: {
+        default: [] as GalleryImageItem[],
+        parseHTML: (element) =>
+          parseGalleryImagesJson(element.getAttribute('data-gallery-images')),
+        renderHTML: (attributes) => ({
+          'data-gallery-images': JSON.stringify(
+            Array.isArray(attributes.images) ? attributes.images : [],
+          ),
+        }),
+      },
+    };
+  },
+
+  parseHTML() {
+    return [{ tag: 'div[data-image-gallery]' }];
+  },
+
+  renderHTML({ HTMLAttributes }) {
+    return ['div', mergeAttributes(HTMLAttributes, { 'data-image-gallery': 'true' })];
+  },
+
+  addNodeView() {
+    return ReactNodeViewRenderer(GalleryNodeView, {
+      stopEvent: ({ event }) => {
+        const type = event.type;
+        if (
+          type === 'dragenter' ||
+          type === 'dragover' ||
+          type === 'dragleave' ||
+          type === 'drop'
+        ) {
+          return true;
+        }
+        return false;
+      },
+    });
+  },
+
+  markdownTokenName: 'imageGallery',
+
+  markdownTokenizer: {
+    name: 'imageGallery',
+    level: 'block',
+    start(src: string) {
+      const match = src.match(/^:::(?:gallery|carousel)\b/m);
+      return match?.index ?? -1;
+    },
+    tokenize(src) {
+      const match = src.match(
+        /^:::(gallery|carousel)(?:\{([^}]*)\})?[ \t]*\r?\n((?:(?!:::[ \t]*(?:\r?\n|$))[^\r\n]*\r?\n)*):::(?:[ \t]*(?:\r?\n|$))/,
+      );
+      if (!match) {
+        return undefined;
+      }
+      const [raw, kind, attrString, body] = match;
+      const layout: GalleryLayout = kind === 'carousel' ? 'carousel' : 'grid';
+      const columns = parseGalleryColumnsAttr(attrString);
+      const images = parseGalleryImagesFromBody(body ?? '');
+      return {
+        type: 'imageGallery',
+        raw,
+        layout,
+        columns,
+        images,
+      };
+    },
+  },
+
+  parseMarkdown(token, helpers) {
+    const layout: GalleryLayout =
+      token.layout === 'carousel' ? 'carousel' : 'grid';
+    const columns = normalizeGalleryColumns(token.columns);
+    const images: GalleryImageItem[] = Array.isArray(token.images)
+      ? (token.images as GalleryImageItem[])
+      : [];
+    return helpers.createNode('imageGallery', { layout, columns, images });
+  },
+
+  renderMarkdown(node) {
+    const layout: GalleryLayout =
+      node.attrs?.layout === 'carousel' ? 'carousel' : 'grid';
+    const columns = normalizeGalleryColumns(node.attrs?.columns);
+    const images: GalleryImageItem[] = Array.isArray(node.attrs?.images)
+      ? (node.attrs.images as GalleryImageItem[])
+      : [];
+    return serializeGalleryMarkdown(layout, images, columns);
+  },
+});
+
+/**
  * Markdown 文字列に含まれる既存の脚注番号（`[^1]` 等）を解析し、
  * 次に使う連番の脚注 ID を返す。
  *
@@ -560,7 +765,7 @@ export function getNextFootnoteId(markdown: string): string {
 /**
  * Tiptap 3 リッチエディタ用の全拡張機能配列を生成する。
  * 標準の GFM / StarterKit に加え、Arc `RichTextEditor` 準拠の空行ブロックヒント、
- * テキスト限定テーブルセル、GFM 脚注、および独自 Markdown 構文を登録する。
+ * テキスト限定テーブルセル、GFM 脚注、画像ギャラリー、および独自 Markdown 構文を登録する。
  *
  * @param placeholder エディタ全体が空のときのプレースホルダー文言
  * @param blockHint 本文入力中に空行へカーソルがあるときのブロック挿入ヒント文言
@@ -608,6 +813,7 @@ export function createCmsEditorExtensions(
     FootnoteDefExtension,
     YouTubeEmbedExtension,
     LinkCardExtension,
+    ImageGalleryExtension,
     Markdown.configure({
       indentation: {
         style: 'space',

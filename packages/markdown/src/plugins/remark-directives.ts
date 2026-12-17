@@ -236,28 +236,23 @@ export function remarkCustomDirectives() {
         return;
       }
 
-      // 2. Block Spoiler: :::spoiler{title="..."} or :::spoiler[Title]
+      // 2. Block Spoiler: :::spoiler{title="..."} or :::spoiler[Title] or :::spoiler
       if (node.type === 'containerDirective' && node.name === 'spoiler') {
         const { label, bodyChildren } = extractDirectiveLabel(node);
-        const summaryTitle = label ?? 'ネタバレを表示';
+        const spoilerLabel = label ?? 'ネタバレを表示';
 
         node.data = {
-          hName: 'details',
+          hName: 'div',
           hProperties: {
             className: ['md-spoiler-block'],
+            tabIndex: 0,
+            role: 'button',
+            'aria-expanded': 'false',
+            'aria-label': `${spoilerLabel}（クリックで表示）`,
             'data-spoiler': 'block',
+            'data-revealed': 'false',
+            title: `${spoilerLabel}（クリックで表示）`,
           },
-        };
-
-        const summaryNode: Paragraph = {
-          type: 'paragraph',
-          data: {
-            hName: 'summary',
-            hProperties: {
-              className: ['md-spoiler-summary'],
-            },
-          },
-          children: [{ type: 'text', value: summaryTitle } satisfies Text],
         };
 
         const contentNode: Content = {
@@ -266,12 +261,25 @@ export function remarkCustomDirectives() {
             hName: 'div',
             hProperties: {
               className: ['md-spoiler-content'],
+              inert: true,
             },
           },
           children: bodyChildren as Paragraph[],
         };
 
-        node.children = [summaryNode, contentNode];
+        const overlayNode: Paragraph = {
+          type: 'paragraph',
+          data: {
+            hName: 'span',
+            hProperties: {
+              className: ['md-spoiler-overlay'],
+              'aria-hidden': 'true',
+            },
+          },
+          children: [{ type: 'text', value: spoilerLabel } satisfies Text],
+        };
+
+        node.children = [contentNode, overlayNode];
         return;
       }
 
@@ -284,7 +292,9 @@ export function remarkCustomDirectives() {
             tabIndex: 0,
             role: 'button',
             'aria-expanded': 'false',
+            'aria-label': 'ネタバレを表示',
             'data-spoiler': 'inline',
+            'data-revealed': 'false',
             title: 'クリックでネタバレを表示',
           },
         };

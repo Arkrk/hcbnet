@@ -3,7 +3,7 @@ import "@/styles/globals.css";
 import ThemeInitScript from "@/components/layout/ThemeInitScript.astro";
 import Header from "@/components/layout/Header.astro";
 import Footer from "@/components/layout/Footer.astro";
-import MarkdownCarouselScript from "@/components/article/MarkdownCarouselScript.astro";
+import MarkdownInteractionsScript from "@/components/article/MarkdownInteractionsScript.astro";
 import { FloatingNav } from "@/components/interactive/FloatingNav";
 
 interface Props {
@@ -35,6 +35,6 @@ const currentPath = Astro.url.pathname;
         </main>
         <Footer />
         <FloatingNav client:load currentPath={currentPath} />
-        <MarkdownCarouselScript />
+        <MarkdownInteractionsScript />
     </body>
 </html>

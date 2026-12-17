@@ -173,7 +173,7 @@ const hello: string = 'world';
     expect(html).toContain('md-directive-error');
   });
 
-  it('14. renders inline spoilers and block <details> spoilers', async () => {
+  it('14. renders inline spoilers and blur-based block spoilers', async () => {
     const md = `
 犯人は :spoiler[実は執事] でした。
 
@@ -184,9 +184,17 @@ const hello: string = 'world';
     const { html } = await renderMarkdown(md);
     expect(html).toContain('class="md-spoiler"');
     expect(html).toContain('data-spoiler="inline"');
+    expect(html).toContain('data-revealed="false"');
+    expect(html).toContain('aria-label="ネタバレを表示"');
     expect(html).toContain('実は執事');
-    expect(html).toContain('<details class="md-spoiler-block" data-spoiler="block">');
-    expect(html).toContain('<summary class="md-spoiler-summary">第10話のネタバレ</summary>');
+    expect(html).not.toContain('<details');
+    expect(html).not.toContain('<summary');
+    expect(html).toContain('class="md-spoiler-block"');
+    expect(html).toContain('data-spoiler="block"');
+    expect(html).toContain('<div class="md-spoiler-content" inert>');
+    expect(html).toContain(
+      '<span class="md-spoiler-overlay" aria-hidden="true">第10話のネタバレ</span>',
+    );
     expect(html).toContain('主人公が覚醒します。');
   });
 

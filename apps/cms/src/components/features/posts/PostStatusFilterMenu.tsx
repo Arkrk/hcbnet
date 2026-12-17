@@ -1,6 +1,5 @@
 'use client';
 
-import type { CSSProperties } from 'react';
 import { Check, Filter } from 'reicon-react';
 import { Button } from '@/components/arc/button/button';
 import {
@@ -76,13 +75,12 @@ export function PostStatusFilterMenu({
           value={value}
           onValueChange={(next) => onValueChange(next as PostStatusFilterValue)}
         >
-          {STATUS_OPTIONS.map((option, index) => (
+          {STATUS_OPTIONS.map((option) => (
             <DropdownMenuRadioItem
               key={option.value}
               value={option.value}
               indicator={<Check size={14} aria-hidden="true" />}
               trailing={counts ? counts[option.value] : undefined}
-              style={{ '--i': index } as CSSProperties}
             >
               {option.label}
             </DropdownMenuRadioItem>

@@ -1,0 +1,29 @@
+---
+/**
+ * 記事本文に含まれる Markdown インタラクション（カルーセル `.md-carousel` および
+ * インライン／ブロックスポイラー `[data-spoiler]`）を初期化する軽量スクリプトコンポーネント。
+ * Astro の初回読み込みおよび View Transitions（`astro:page-load`）の双方に対応し、
+ * 対象要素が存在しないページでは即座に終了する。
+ */
+---
+
+<script>
+  import { initMarkdownInteractions } from '@hcbnet/markdown/client';
+
+  let cleanupInteractions: (() => void) | null = null;
+
+  /**
+   * 現在のドキュメント内の全 Markdown インタラクションを安全に再初期化する。
+   */
+  function mountMarkdownInteractions() {
+    cleanupInteractions?.();
+    cleanupInteractions = initMarkdownInteractions(document);
+  }
+
+  mountMarkdownInteractions();
+  document.addEventListener('astro:page-load', mountMarkdownInteractions);
+  document.addEventListener('astro:before-swap', () => {
+    cleanupInteractions?.();
+    cleanupInteractions = null;
+  });
+</script>

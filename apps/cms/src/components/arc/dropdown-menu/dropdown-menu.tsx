@@ -1,8 +1,11 @@
 "use client";
 
 import {
+  Children,
+  cloneElement,
   createContext,
   Fragment,
+  isValidElement,
   useCallback,
   useContext,
   useEffect,
@@ -311,7 +314,7 @@ function DropdownMenuRoot(props: DropdownMenuProps) {
             />
           </DropdownPrimitive.Trigger>
           <DropdownMenuContent>
-            {items.map((item, index) => (
+            {items.map((item) => (
               <Fragment key={item.label}>
                 {item.separatorBefore ? <DropdownMenuSeparator /> : null}
                 <DropdownMenuItem
@@ -319,7 +322,6 @@ function DropdownMenuRoot(props: DropdownMenuProps) {
                   destructive={item.destructive}
                   disabled={item.disabled}
                   onSelect={item.onSelect}
-                  style={{ "--i": index } as CSSProperties}
                 >
                   {item.label}
                 </DropdownMenuItem>
@@ -377,14 +379,102 @@ export function DropdownMenuTrigger({
 }
 
 /**
+ * メニューコンテンツ内の項目・セクション見出し・セパレータへ表示順の CSS 変数 `--i` を再帰的に付与する。
+ * `DropdownMenuGroup` / `DropdownMenuRadioGroup` / `Fragment` の入れ子も貫通して連番を振り、
+ * 項目数が多いメニューでも全体の入場アニメーションが約 0.4 秒以内に収まるよう 1 行あたりの遅延幅を自動調整する。
+ *
+ * @param children 走査対象の ReactNode
+ * @returns `--i` 付与済みの ReactNode と 1 行あたりの遅延時間（ミリ秒）
+ */
+function prepareStaggeredMenuChildren(children: ReactNode): {
+  nodes: ReactNode;
+  staggerMs: number;
+} {
+  let index = 0;
+
+  /**
+   * ReactNode ツリーを再帰的に走査し、対象要素へ `--i` を付与する。
+   *
+   * @param node 走査中の ReactNode
+   * @returns 変換後の ReactNode
+   */
+  function visit(node: ReactNode): ReactNode {
+    return Children.map(node, (child) => {
+      if (
+        !isValidElement<{ children?: ReactNode; style?: CSSProperties }>(child)
+      ) {
+        return child;
+      }
+
+      if (
+        child.type === DropdownMenuItem ||
+        child.type === DropdownMenuCheckboxItem ||
+        child.type === DropdownMenuRadioItem ||
+        child.type === DropdownMenuLabel
+      ) {
+        const currentIndex = index;
+        index += 1;
+        const existingStyle = child.props.style;
+        if (
+          existingStyle !== undefined &&
+          "--i" in (existingStyle as Record<string, unknown>)
+        ) {
+          return child;
+        }
+        return cloneElement(child, {
+          style: {
+            "--i": currentIndex,
+            ...existingStyle,
+          } as CSSProperties,
+        });
+      }
+
+      if (child.type === DropdownMenuSeparator) {
+        const existingStyle = child.props.style;
+        if (
+          existingStyle !== undefined &&
+          "--i" in (existingStyle as Record<string, unknown>)
+        ) {
+          return child;
+        }
+        return cloneElement(child, {
+          style: {
+            "--i": Math.max(0, index - 1),
+            ...existingStyle,
+          } as CSSProperties,
+        });
+      }
+
+      if (
+        child.type === Fragment ||
+        child.type === DropdownMenuGroup ||
+        child.type === DropdownMenuRadioGroup
+      ) {
+        return cloneElement(child, undefined, visit(child.props.children));
+      }
+
+      return child;
+    });
+  }
+
+  const nodes = visit(children);
+  const steps = Math.max(1, Math.min(index - 1, 16));
+  const staggerMs =
+    index <= 7 ? 35 : Math.max(14, Math.min(35, Math.round(220 / steps)));
+  return { nodes, staggerMs };
+}
+
+/**
  * Portal 経由で描画されるドロップダウンメニュー本体パネル。
- * ポインター移動で滑走しキーボード移動で即時追従する Arc 共通のハイライトを内包する。
+ * ポインター移動で滑走しキーボード移動で即時追従する Arc 共通のハイライトと、
+ * 上の項目から順に表示される自動 stagger アニメーションを内包する。
  *
  * @param props Radix Content プロパティ
  * @returns メニューコンテンツ JSX 要素
  */
 export function DropdownMenuContent({
   className,
+  style,
   sideOffset = 6,
   align = "end",
   collisionPadding = 12,
@@ -397,12 +487,20 @@ export function DropdownMenuContent({
 }: DropdownMenuContentProps) {
   const reduced = useReducedMotion() ?? false;
   const ctx = useContext(DropdownMenuContext);
+  const { nodes: staggeredChildren, staggerMs } =
+    prepareStaggeredMenuChildren(children);
 
   return (
     <DropdownPrimitive.Portal>
       <DropdownPrimitive.Content
         {...props}
         className={[styles.menu, className].filter(Boolean).join(" ")}
+        style={
+          {
+            "--menu-stagger": `${staggerMs}ms`,
+            ...style,
+          } as CSSProperties
+        }
         sideOffset={sideOffset}
         align={align}
         collisionPadding={collisionPadding}
@@ -440,7 +538,7 @@ export function DropdownMenuContent({
             }}
           />
         ) : null}
-        {children}
+        {staggeredChildren}
       </DropdownPrimitive.Content>
     </DropdownPrimitive.Portal>
   );

@@ -168,8 +168,8 @@ export const SLASH_COMMANDS: SlashCommandItem[] = [
     id: 'blockSpoiler',
     label: 'スポイラーブロック',
     hint: ':::sp',
-    description: '折りたたみネタバレ領域',
-    keywords: ['spoiler', 'ネタバレ', '折りたたみ'],
+    description: 'クリックでぼかしを解除するネタバレ領域',
+    keywords: ['spoiler', 'blur', 'ネタバレ', 'ぼかし', '折りたたみ'],
     icon: <EyeOff size={16} aria-hidden="true" />,
   },
   {

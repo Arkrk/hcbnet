@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { initMarkdownCarousels } from '@hcbnet/markdown/client';
+import { initMarkdownInteractions } from '@hcbnet/markdown/client';
 import { Alert } from '@/components/arc/alert/alert';
 import { Skeleton } from '@/components/arc/skeleton/skeleton';
 
@@ -14,7 +14,7 @@ export interface LivePreviewProps {
 /**
  * `/api/markdown/preview` を介して共通 `@hcbnet/markdown` パイプラインの変換結果を
  * 公開サイトと同一の `.md-content` スタイルで表示するライブプレビューコンポーネント。
- * カルーセルブロックが含まれる場合は共通クライアントスクリプトでナビゲーションを有効化する。
+ * カルーセルやスポイラーが含まれる場合は共通クライアントスクリプトでインタラクションを有効化する。
  *
  * @param props プレビュー対象の Markdown 文字列・最小高さ・表示バリアント
  * @returns ライブプレビューパネル JSX 要素
@@ -87,13 +87,13 @@ export function LivePreview({
     };
   }, [hasContent, markdown]);
 
-  // 変換 HTML が更新されたタイミングでカルーセルブロックのイベントと状態同期を初期化する
+  // 変換 HTML が更新されたタイミングでカルーセル・スポイラーのイベントと状態同期を初期化する
   useEffect(() => {
     const container = previewRef.current;
     if (!container || !rendered.html) {
       return;
     }
-    return initMarkdownCarousels(container);
+    return initMarkdownInteractions(container);
   }, [rendered.html]);
 
   if (!hasContent) {

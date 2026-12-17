@@ -259,3 +259,163 @@ export function initMarkdownCarousels(root: ParentNode = document): () => void {
     }
   };
 }
+
+/**
+ * 単一のスポイラー要素（インライン `.md-spoiler` またはブロック `.md-spoiler-block`）へ
+ * クリックおよびキーボード（Enter の `keydown` / Space の `keyup`）による解除操作を付与する。
+ * 解除後はテキスト選択や内包リンクのクリックを妨げないようボタン属性・`inert`・リスナーを解除する。
+ *
+ * @param element 対象のスポイラー要素
+ * @returns イベントリスナーを解除するクリーンアップ関数
+ */
+function setupSingleSpoiler(element: HTMLElement): () => void {
+  if (
+    element.dataset.revealed === 'true' ||
+    element.classList.contains('is-revealed')
+  ) {
+    element.querySelector('.md-spoiler-content')?.removeAttribute('inert');
+    return () => {};
+  }
+
+  let cleaned = false;
+
+  /**
+   * 登録済みイベントリスナーを解除する。
+   */
+  function detachListeners() {
+    if (cleaned) {
+      return;
+    }
+    cleaned = true;
+    element.removeEventListener('click', onClick);
+    element.removeEventListener('keydown', onKeyDown);
+    element.removeEventListener('keyup', onKeyUp);
+  }
+
+  /**
+   * スポイラーのぼかしを解除し、通常コンテンツとして閲覧・選択できる状態へ遷移させる。
+   */
+  function reveal() {
+    if (element.dataset.revealed === 'true') {
+      return;
+    }
+    const hadFocus = document.activeElement === element;
+
+    element.dataset.revealed = 'true';
+    element.classList.add('is-revealed');
+    element.querySelector('.md-spoiler-content')?.removeAttribute('inert');
+    element.removeAttribute('role');
+    element.removeAttribute('aria-expanded');
+    element.removeAttribute('aria-label');
+    element.removeAttribute('title');
+
+    // キーボード操作で解除した場合はフォーカス位置を維持しつつ今後の Tab 順からは外す
+    if (hadFocus) {
+      element.setAttribute('tabindex', '-1');
+    } else {
+      element.removeAttribute('tabindex');
+    }
+
+    detachListeners();
+  }
+
+  /**
+   * ポインタークリック時にスポイラーを解除する。
+   *
+   * @param event マウスイベント
+   */
+  function onClick(event: MouseEvent) {
+    if (element.dataset.revealed === 'true') {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    reveal();
+  }
+
+  /**
+   * Enter キー押下で即時解除し、Space キー押下時はページスクロールのみ抑止する。
+   *
+   * @param event キーボードイベント
+   */
+  function onKeyDown(event: KeyboardEvent) {
+    if (element.dataset.revealed === 'true') {
+      return;
+    }
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      event.stopPropagation();
+      reveal();
+    } else if (event.key === ' ') {
+      event.preventDefault();
+    }
+  }
+
+  /**
+   * ネイティブ `<button>` と同様に Space キー解放時にスポイラーを解除する。
+   *
+   * @param event キーボードイベント
+   */
+  function onKeyUp(event: KeyboardEvent) {
+    if (element.dataset.revealed === 'true') {
+      return;
+    }
+    if (event.key === ' ') {
+      event.preventDefault();
+      event.stopPropagation();
+      reveal();
+    }
+  }
+
+  element.addEventListener('click', onClick);
+  element.addEventListener('keydown', onKeyDown);
+  element.addEventListener('keyup', onKeyUp);
+
+  return detachListeners;
+}
+
+/**
+ * 指定ルート配下に存在するすべての Markdown スポイラー（インラインおよびブロック）を初期化する。
+ * 公開ブログサイトおよび CMS ライブプレビューの双方から共通利用できる。
+ *
+ * @param root 探索対象のルートノード（省略時は `document`）
+ * @returns 初期化されたすべてのスポイラーを解除するクリーンアップ関数
+ */
+export function initMarkdownSpoilers(root: ParentNode = document): () => void {
+  if (typeof window === 'undefined' || typeof document === 'undefined') {
+    return () => {};
+  }
+
+  const spoilers = Array.from(
+    root.querySelectorAll<HTMLElement>(
+      '[data-spoiler="inline"], [data-spoiler="block"]',
+    ),
+  );
+  if (spoilers.length === 0) {
+    return () => {};
+  }
+
+  const cleanups = spoilers.map((spoiler) => setupSingleSpoiler(spoiler));
+  return () => {
+    for (const cleanup of cleanups) {
+      cleanup();
+    }
+  };
+}
+
+/**
+ * 指定ルート配下の Markdown インタラクション（カルーセル・スポイラー）をまとめて初期化する。
+ *
+ * @param root 探索対象のルートノード（省略時は `document`）
+ * @returns すべてのインタラクションを解除するクリーンアップ関数
+ */
+export function initMarkdownInteractions(
+  root: ParentNode = document,
+): () => void {
+  const cleanupCarousels = initMarkdownCarousels(root);
+  const cleanupSpoilers = initMarkdownSpoilers(root);
+  return () => {
+    cleanupCarousels();
+    cleanupSpoilers();
+  };
+}

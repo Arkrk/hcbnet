@@ -401,17 +401,17 @@ export function BlockInsertModals({
       >
         <DialogContent
           title="スポイラーブロックを挿入"
-          description="折りたたみ式のネタバレブロック（:::spoiler[タイトル]）を挿入します。"
+          description="ブロック全体にぼかしをかけて隠すネタバレブロック（:::spoiler[タイトル]）を挿入します。"
         >
           <div className="mt-4 flex flex-col gap-4">
             <Input
-              label="折りたたみ見出し"
+              label="スポイラーラベル"
               placeholder="ネタバレを表示"
               value={spoilerTitle}
               onChange={(event) => setSpoilerTitle(event.target.value)}
             />
             <Textarea
-              label="折りたたむ本文"
+              label="隠す本文"
               rows={4}
               placeholder="ネタバレを含む内容を入力してください"
               value={spoilerBody}

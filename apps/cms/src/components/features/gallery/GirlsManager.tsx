@@ -73,7 +73,7 @@ function matchesGirlQuery(item: AnimeGirl, normalizedQuery: string): boolean {
 
 /**
  * Girls（クール別アニメキャラクター紹介・1クール最大4人）の管理コンポーネント。
- * 全ページ共通のスリムヘッダー、クール切替タブ、検索、枠数インジケーター、
+ * 全ページ共通のスリムヘッダー、年別切替タブ、検索、枠数インジケーター、
  * フラットなディバイダ行リスト、および削除確認ボタンを提供する。
  *
  * @param props サーバー側で取得した初期キャラクター一覧
@@ -82,7 +82,7 @@ function matchesGirlQuery(item: AnimeGirl, normalizedQuery: string): boolean {
 export function GirlsManager({ initialItems }: GirlsManagerProps) {
   const [items, setItems] = useState<AnimeGirl[]>(initialItems);
   const [search, setSearch] = useState('');
-  const [selectedSeasonKey, setSelectedSeasonKey] = useState<string>('all');
+  const [selectedYearKey, setSelectedYearKey] = useState<string>('all');
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<AnimeGirl | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -154,52 +154,67 @@ export function GirlsManager({ initialItems }: GirlsManagerProps) {
     [filteredGroupsByQuery],
   );
 
-  // クール切替タブ一覧
+  // 年別の該当件数一覧（年降順）
+  const yearSummaries = useMemo(() => {
+    const yearMap = new Map<number, number>();
+    for (const group of filteredGroupsByQuery) {
+      yearMap.set(
+        group.year,
+        (yearMap.get(group.year) ?? 0) + group.matchedItems.length,
+      );
+    }
+    return Array.from(yearMap.entries())
+      .sort((a, b) => b[0] - a[0])
+      .map(([year, count]) => ({ year, count }));
+  }, [filteredGroupsByQuery]);
+
+  // 年別切替タブ一覧
   const tabs: ContentTabItem[] = useMemo(
     () => [
-      { value: 'all', label: 'すべてのクール', count: totalMatchedCount },
-      ...filteredGroupsByQuery.map((group) => ({
-        value: group.key,
-        label: formatSeasonLabel(group.year, group.cour),
-        count: group.matchedItems.length,
+      { value: 'all', label: 'すべて', count: totalMatchedCount },
+      ...yearSummaries.map(({ year, count }) => ({
+        value: String(year),
+        label: `${year}年`,
+        count,
       })),
     ],
-    [filteredGroupsByQuery, totalMatchedCount],
+    [yearSummaries, totalMatchedCount],
   );
 
-  const resolvedSeasonKey = tabs.some((tab) => tab.value === selectedSeasonKey)
-    ? selectedSeasonKey
+  const resolvedYearKey = tabs.some((tab) => tab.value === selectedYearKey)
+    ? selectedYearKey
     : 'all';
 
   const visibleGroups = useMemo(() => {
     const scoped =
-      resolvedSeasonKey === 'all'
+      resolvedYearKey === 'all'
         ? filteredGroupsByQuery
-        : filteredGroupsByQuery.filter((group) => group.key === resolvedSeasonKey);
+        : filteredGroupsByQuery.filter(
+            (group) => String(group.year) === resolvedYearKey,
+          );
     return scoped.filter((group) => group.matchedItems.length > 0);
-  }, [filteredGroupsByQuery, resolvedSeasonKey]);
+  }, [filteredGroupsByQuery, resolvedYearKey]);
 
-  const activeSeasonMeta = useMemo(
-    () =>
-      resolvedSeasonKey === 'all'
-        ? null
-        : allSeasons.find((group) => group.key === resolvedSeasonKey) ?? null,
-    [allSeasons, resolvedSeasonKey],
-  );
+  const activeYear =
+    resolvedYearKey === 'all' ? null : Number(resolvedYearKey);
 
   /**
-   * 新規登録ダイアログを開く（指定クールまたは表示中クールがあれば初期セットする）。
+   * 新規登録ダイアログを開く（指定クールまたは表示中の年があれば初期セットする）。
    *
    * @param preset 初期設定する年・クール（任意）
    */
   function openCreateDialog(preset?: { year: number; cour: SeasonCour }) {
-    const fallback = activeSeasonMeta
-      ? { year: activeSeasonMeta.year, cour: activeSeasonMeta.cour }
-      : getCurrentSeason();
+    const current = getCurrentSeason();
+    const fallbackYear = activeYear ?? current.year;
+    const fallbackCour =
+      activeYear !== null && activeYear !== current.year
+        ? (allSeasons.find((group) => group.year === activeYear)?.cour ??
+          current.cour)
+        : current.cour;
     setEditing(null);
     setFormError(null);
-    setSeasonYear(String(preset?.year ?? fallback.year));
-    setSeasonCour(preset?.cour ?? fallback.cour);
+    setSeasonYear(String(preset?.year ?? fallbackYear));
+    setSeasonCour(preset?.cour ?? fallbackCour);
     setCharacterName('');
     setAnimeTitle('');
     setImageUrl('');
@@ -361,9 +376,9 @@ export function GirlsManager({ initialItems }: GirlsManagerProps) {
           onClick: () => openCreateDialog(),
         }}
         tabs={tabs}
-        activeTab={resolvedSeasonKey}
-        onTabChange={setSelectedSeasonKey}
-        tabsAriaLabel="アニメクールタブ"
+        activeTab={resolvedYearKey}
+        onTabChange={setSelectedYearKey}
+        tabsAriaLabel="年別タブ"
         alert={
           error ? (
             <Alert tone="danger" title="操作エラー" onDismiss={() => setError(null)}>
@@ -382,7 +397,7 @@ export function GirlsManager({ initialItems }: GirlsManagerProps) {
             description={
               items.length === 0
                 ? 'クールごとにお気に入りのアニメキャラクターを最大4人まで登録できます。'
-                : '検索キーワードや選択中のクールタブを変更してお試しください。'
+                : '検索キーワードや選択中の年タブを変更してお試しください。'
             }
             icon={<Award size={24} aria-hidden="true" />}
             action={

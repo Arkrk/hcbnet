@@ -50,9 +50,11 @@ export interface AnimeGirlFormInput {
 export interface GadgetFormInput {
   id?: string;
   name: string;
-  category: string;
+  manufacturer: string;
+  model: string;
+  category_id: string | null;
   image_url: string;
-  description_md: string;
+  description: string;
   product_url: string;
   sort_order: number;
 }

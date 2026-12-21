@@ -312,6 +312,11 @@
   transition: background-color var(--duration-fast) var(--ease-standard);
 }
 
+.listRowInner:has(.rowTitleLink),
+.listRowMediaInner:has(.rowTitleLink) {
+  cursor: pointer;
+}
+
 .rowTitleLink {
   min-width: 0;
   overflow: hidden;
@@ -322,6 +327,21 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   transition: color var(--duration-fast) var(--ease-standard);
+}
+
+.listRowInner .rowTitleLink::after,
+.listRowMediaInner .rowTitleLink::after {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  content: '';
+}
+
+.listRowInner :is(button, a:not(.rowTitleLink)),
+.listRowMediaInner :is(button, a:not(.rowTitleLink)) {
+  position: relative;
+  z-index: 2;
 }
 
 .rowMeta {
@@ -366,17 +386,14 @@
     background: color-mix(in oklab, var(--foreground) 3%, transparent);
   }
 
+  .listRowInner:has(.rowTitleLink:hover) .rowTitleLink,
+  .listRowMediaInner:has(.rowTitleLink:hover) .rowTitleLink,
   .rowTitleLink:hover {
     color: var(--accent);
   }
 }
 
 @container content-body (max-width: 719px) {
-  .listRowInner {
-    grid-template-columns: minmax(0, 1fr);
-    align-items: start;
-  }
-
   .listRowMediaInner {
     grid-template-columns: auto minmax(0, 1fr);
     align-items: start;

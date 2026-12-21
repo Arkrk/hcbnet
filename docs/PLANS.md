@@ -106,8 +106,8 @@ GitHub OAuth ログイン後、左サイドバーから全コンテンツへシ�
 * **Blog**: Blog記事の一覧・検索・新規作成・編集・公開管理
 * **Diary**: Diary記事の一覧・検索・新規作成・編集・公開管理
 * **Works**: 制作物の一覧・カテゴリ管理・技術スタックタグ管理・詳細記事編集
-* **Girls**: クール別（例: `2026年秋`）のフィルタリング、最大4枠のキャラ登録・画像アップロード・解説編集
-* **Gadgets**: ガジェットの登録・画像アップロード・カテゴリー/解説編集・並び順調整
+* **Girls**: 年別タブでのフィルタリング、クール別最大4枠の16:9キャラ登録・ドラッグ並び替え・解説編集
+* **Gadgets**: ガジェットの登録・透過画像アップロード（1:1 `object-fit: contain`）・DBカテゴリ/メーカー/モデル/プレーンテキスト紹介文編集・ドラッグ並び替え
 * **About**: 自己紹介ページ本文（Markdown）の編集・プレビュー
 * **Media**: Cloudflare R2（S3互換API）上のアップロード済み画像の一覧・削除・カスタムドメイン配信URLコピー（Next.js API Route 経由でアップロード・管理し、R2側CORS設定不要）
 
@@ -158,10 +158,10 @@ GitHub OAuth ログイン後、左サイドバーから全コンテンツへシ�
 ## 6. データベース・ストレージ設計（Supabase / PostgreSQL + Cloudflare R2）
 
 ```sql
--- 1. カテゴリテーブル（Blog / Diary / Works 用）
+-- 1. カテゴリテーブル（Blog / Diary / Works / Gadgets 用）
 create table categories (
   id uuid primary key default gen_random_uuid(),
-  type text not null check (type in ('blog', 'diary', 'work')),
+  type text not null check (type in ('blog', 'diary', 'work', 'gadget')),
   name text not null,
   slug text not null unique
 );
@@ -215,9 +215,11 @@ create table anime_girls (
 create table gadgets (
   id uuid primary key default gen_random_uuid(),
   name text not null,
-  category text,
+  manufacturer text,
+  model text,
+  category_id uuid references categories(id) on delete set null,
   image_url text not null,
-  description_md text not null default '',
+  description text not null default '',
   product_url text,
   sort_order integer not null default 0,
   created_at timestamptz not null default now()

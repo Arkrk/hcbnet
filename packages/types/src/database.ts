@@ -1,6 +1,6 @@
 export type PostType = 'blog' | 'diary' | 'work';
 export type PostStatus = 'draft' | 'published';
-export type CategoryType = 'blog' | 'diary' | 'work';
+export type CategoryType = 'blog' | 'diary' | 'work' | 'gadget';
 export type SeasonCour = 'winter' | 'spring' | 'summer' | 'autumn';
 
 export type Post = {
@@ -54,12 +54,18 @@ export type AnimeGirl = {
 export type Gadget = {
   id: string;
   name: string;
-  category: string | null;
+  manufacturer: string | null;
+  model: string | null;
+  category_id: string | null;
   image_url: string;
-  description_md: string;
+  description: string;
   product_url: string | null;
   sort_order: number;
   created_at: string;
+};
+
+export type GadgetWithCategory = Gadget & {
+  category: Category | null;
 };
 
 export type Page = {
@@ -163,7 +169,15 @@ export type Database = {
         Row: Gadget;
         Insert: GadgetInsert;
         Update: GadgetUpdate;
-        Relationships: [];
+        Relationships: [
+          {
+            foreignKeyName: 'gadgets_category_id_fkey';
+            columns: ['category_id'];
+            isOneToOne: false;
+            referencedRelation: 'categories';
+            referencedColumns: ['id'];
+          },
+        ];
       };
       pages: {
         Row: Page;

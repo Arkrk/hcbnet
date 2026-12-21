@@ -1,226 +1,325 @@
 'use client';
 
 import { useMemo, useState, useTransition } from 'react';
-import type { Gadget } from '@hcbnet/types';
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import type { Category, Gadget } from '@hcbnet/types';
 import {
-  ArrowDown,
-  ArrowUp,
   Devices,
   Edit2,
-  Link2,
+  Export,
+  More2,
+  MoreH,
   Plus,
+  Trash,
 } from 'reicon-react';
 import { Alert } from '@/components/arc/alert/alert';
-import { Badge } from '@/components/arc/badge/badge';
 import { Button } from '@/components/arc/button/button';
 import { Dialog, DialogContent } from '@/components/arc/dialog/dialog';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/arc/dropdown-menu/dropdown-menu';
 import { EmptyState } from '@/components/arc/empty-state/empty-state';
 import { Input } from '@/components/arc/input/input';
+import { Textarea } from '@/components/arc/textarea/textarea';
 import { useToastStack } from '@/components/arc/toast-stack/toast-stack';
-import { DynamicRichEditor } from '@/components/editor/DynamicRichEditor';
-import { ImageUploadField } from '@/components/features/media/ImageUploadField';
+import { CategorySelect } from '@/components/features/posts/CategorySelect';
 import {
   ContentPageShell,
-  contentPageShellStyles,
-  createListRowMotion,
   type ContentTabItem,
 } from '@/components/layout/ContentPageShell';
-import { DeleteConfirmButton } from '@/components/layout/DeleteConfirmButton';
+import { DeleteConfirmDialog } from '@/components/layout/DeleteConfirmDialog';
 import {
   deleteGadgetAction,
   reorderGadgetsAction,
   saveGadgetAction,
 } from '@/lib/cms/actions';
+import { ImageUploadField } from '@/components/features/media/ImageUploadField';
+import {
+  reorderArrayByInsertIndex,
+  useGridDragReorder,
+} from './useGridDragReorder';
+import styles from './GadgetsManager.module.css';
 
 export interface GadgetsManagerProps {
+  /** 初期ガジェット一覧（表示順昇順） */
   initialItems: Gadget[];
+  /** DB 管理のガジェットカテゴリ一覧 */
+  initialCategories: Category[];
 }
 
+const GADGET_GROUP_KEY = 'gadgets-all';
+
 /**
- * 検索キーワードが対象ガジェットの名称・カテゴリ・説明文に一致するかを判定する。
+ * 検索キーワードが対象ガジェットの名称・メーカー・モデル・カテゴリ・紹介文に一致するか判定する。
  *
- * @param item 判定対象のガジェット
- * @param normalizedQuery 小文字化・前後空白除去済みの検索語
+ * @param item ガジェットレコード
+ * @param categoryName 紐づくカテゴリ名（未分類時は `null`）
+ * @param normalizedQuery 正規化済み検索語
  * @returns 一致する場合は `true`
  */
-function matchesGadgetQuery(item: Gadget, normalizedQuery: string): boolean {
+function matchesGadgetQuery(
+  item: Gadget,
+  categoryName: string | null,
+  normalizedQuery: string,
+): boolean {
   if (!normalizedQuery) {
     return true;
   }
   return (
     item.name.toLowerCase().includes(normalizedQuery) ||
-    (item.category?.toLowerCase().includes(normalizedQuery) ?? false) ||
-    item.description_md.toLowerCase().includes(normalizedQuery)
+    (item.manufacturer ?? '').toLowerCase().includes(normalizedQuery) ||
+    (item.model ?? '').toLowerCase().includes(normalizedQuery) ||
+    (categoryName ?? '').toLowerCase().includes(normalizedQuery) ||
+    item.description.toLowerCase().includes(normalizedQuery)
   );
 }
 
 /**
- * Gadgets（愛用ガジェット紹介）の登録・編集・カテゴリタブ切替・検索・R2 画像設定・
- * Markdown 紹介文・表示順変更・削除を行う管理コンポーネント。
- * 全ページ共通のスリムヘッダーとフラットなディバイダ行リストで構成する。
+ * 指定されたカテゴリタブ条件にガジェットが一致するかを判定する。
  *
- * @param props サーバー側で取得した初期ガジェット一覧
- * @returns Gadgets 管理 UI の JSX 要素
+ * @param item ガジェットレコード
+ * @param tabValue 選択中タブ値（`'all' | 'uncategorized' | categoryId`）
+ * @returns 一致する場合は `true`
  */
-export function GadgetsManager({ initialItems }: GadgetsManagerProps) {
-  const [items, setItems] = useState<Gadget[]>(
-    [...initialItems].sort((a, b) => a.sort_order - b.sort_order),
-  );
+function matchesGadgetCategoryTab(item: Gadget, tabValue: string): boolean {
+  if (tabValue === 'all') {
+    return true;
+  }
+  if (tabValue === 'uncategorized') {
+    return !item.category_id;
+  }
+  return item.category_id === tabValue;
+}
+
+/**
+ * Gadgets（所有ガジェット紹介）の 4 列透過画像グリッド・DB カテゴリ切替・
+ * ドラッグ並べ替え・追加／編集／削除を行う管理ビュー。
+ *
+ * @param props 初期ガジェット一覧と DB 管理のカテゴリ一覧
+ * @returns Gadgets 管理コンポーネント JSX 要素
+ */
+export function GadgetsManager({
+  initialItems,
+  initialCategories,
+}: GadgetsManagerProps) {
+  const [items, setItems] = useState<Gadget[]>(initialItems);
+  const [categories, setCategories] = useState<Category[]>(initialCategories);
   const [search, setSearch] = useState('');
-  const [activeTab, setActiveTab] = useState('all');
+  const [activeCategory, setActiveCategory] = useState<string>('all');
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<Gadget | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [formError, setFormError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
-  const reduce = useReducedMotion() ?? false;
-  const { toast } = useToastStack();
+  const [deleteTarget, setDeleteTarget] = useState<Gadget | null>(null);
 
-  // フォーム状態
   const [name, setName] = useState('');
-  const [category, setCategory] = useState('');
+  const [manufacturer, setManufacturer] = useState('');
+  const [model, setModel] = useState('');
+  const [categoryId, setCategoryId] = useState<string | null>(null);
   const [imageUrl, setImageUrl] = useState('');
+  const [description, setDescription] = useState('');
   const [productUrl, setProductUrl] = useState('');
-  const [descriptionMd, setDescriptionMd] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [isPending, startTransition] = useTransition();
+  const { toast } = useToastStack();
 
   const normalizedQuery = search.trim().toLowerCase();
 
-  // 登録済みカテゴリ一覧（出現順を維持して重複除去）
-  const categoryNames = useMemo(() => {
-    const unique: string[] = [];
-    for (const item of items) {
-      const cat = item.category?.trim();
-      if (cat && !unique.includes(cat)) {
-        unique.push(cat);
-      }
-    }
-    return unique;
-  }, [items]);
-
-  const queryMatchedItems = useMemo(
-    () => items.filter((item) => matchesGadgetQuery(item, normalizedQuery)),
-    [items, normalizedQuery],
+  // カテゴリ ID -> Category の高速参照マップ
+  const categoryMap = useMemo(
+    () => new Map(categories.map((cat) => [cat.id, cat])),
+    [categories],
   );
 
-  // カテゴリタブ一覧
-  const tabs: ContentTabItem[] = useMemo(() => {
-    const counts = new Map<string, number>();
+  // 検索条件のみ適用したベース配列（タブ件数計算に利用）
+  const queryMatchedItems = useMemo(
+    () =>
+      items.filter((item) =>
+        matchesGadgetQuery(
+          item,
+          item.category_id ? (categoryMap.get(item.category_id)?.name ?? null) : null,
+          normalizedQuery,
+        ),
+      ),
+    [items, categoryMap, normalizedQuery],
+  );
+
+  // Blog / Diary / Works と統一した DB カテゴリ切替タブ
+  const categoryTabs: ContentTabItem[] = useMemo(() => {
+    const countsByCategory = new Map<string, number>();
     let uncategorizedCount = 0;
+
     for (const item of queryMatchedItems) {
-      const cat = item.category?.trim();
-      if (cat) {
-        counts.set(cat, (counts.get(cat) ?? 0) + 1);
+      if (item.category_id) {
+        countsByCategory.set(
+          item.category_id,
+          (countsByCategory.get(item.category_id) ?? 0) + 1,
+        );
       } else {
         uncategorizedCount += 1;
       }
     }
 
-    const list: ContentTabItem[] = [
+    const tabs: ContentTabItem[] = [
       { value: 'all', label: 'すべて', count: queryMatchedItems.length },
-      ...categoryNames.map((cat) => ({
-        value: cat,
-        label: cat,
-        count: counts.get(cat) ?? 0,
+      ...categories.map((cat) => ({
+        value: cat.id,
+        label: cat.name,
+        count: countsByCategory.get(cat.id) ?? 0,
       })),
     ];
 
-    if (categoryNames.length > 0 && uncategorizedCount > 0) {
-      list.push({
+    if (categories.length > 0 && uncategorizedCount > 0) {
+      tabs.push({
         value: 'uncategorized',
         label: '未分類',
         count: uncategorizedCount,
       });
     }
 
-    return list;
-  }, [categoryNames, queryMatchedItems]);
+    return tabs;
+  }, [queryMatchedItems, categories]);
 
-  const resolvedActiveTab = tabs.some((tab) => tab.value === activeTab)
-    ? activeTab
+  const resolvedActiveTab = categoryTabs.some((tab) => tab.value === activeCategory)
+    ? activeCategory
     : 'all';
 
-  const filteredItems = useMemo(() => {
-    if (resolvedActiveTab === 'all') {
-      return queryMatchedItems;
-    }
-    if (resolvedActiveTab === 'uncategorized') {
-      return queryMatchedItems.filter((item) => !item.category?.trim());
-    }
-    return queryMatchedItems.filter(
-      (item) => item.category?.trim() === resolvedActiveTab,
-    );
-  }, [queryMatchedItems, resolvedActiveTab]);
+  const visibleItems = useMemo(
+    () =>
+      resolvedActiveTab === 'all'
+        ? queryMatchedItems
+        : queryMatchedItems.filter((item) =>
+            matchesGadgetCategoryTab(item, resolvedActiveTab),
+          ),
+    [queryMatchedItems, resolvedActiveTab],
+  );
+
+  const canReorder =
+    resolvedActiveTab === 'all' && !normalizedQuery && !isPending && visibleItems.length > 1;
 
   /**
-   * 新規ガジェット登録ダイアログを開く。
+   * ドラッグまたはキーボード操作による並べ替えを楽観適用し、Server Action で永続化する。
+   *
+   * @param _groupKey グループキー（単一グリッドのため未使用）
+   * @param fromIndex 移動元インデックス
+   * @param insertIndex 挿入先インデックス
+   */
+  function handleDragReorder(
+    _groupKey: string,
+    fromIndex: number,
+    insertIndex: number,
+  ) {
+    const previous = items;
+    const reordered = reorderArrayByInsertIndex(items, fromIndex, insertIndex);
+    if (reordered === items) {
+      return;
+    }
+
+    const withSortOrder = reordered.map((item, idx) => ({
+      ...item,
+      sort_order: idx,
+    }));
+    setItems(withSortOrder);
+    setError(null);
+
+    startTransition(async () => {
+      const result = await reorderGadgetsAction(withSortOrder.map((item) => item.id));
+      if (!result.ok) {
+        setItems(previous);
+        setError(result.error);
+        return;
+      }
+      toast({ type: 'success', title: '表示順を更新しました' });
+    });
+  }
+
+  const {
+    dragVisual,
+    liveAnnouncement,
+    registerItemRef,
+    handleItemPointerDown,
+    handleHandleKeyDown,
+    shouldSuppressClick,
+  } = useGridDragReorder({
+    enabled: canReorder,
+    onReorder: handleDragReorder,
+    itemUnitLabel: 'ガジェット',
+  });
+
+  /**
+   * ガジェット新規登録モーダルを開く。
    */
   function openCreateDialog() {
     setEditing(null);
-    setFormError(null);
     setName('');
-    setCategory(
+    setManufacturer('');
+    setModel('');
+    setCategoryId(
       resolvedActiveTab !== 'all' && resolvedActiveTab !== 'uncategorized'
         ? resolvedActiveTab
-        : '',
+        : null,
     );
     setImageUrl('');
+    setDescription('');
     setProductUrl('');
-    setDescriptionMd('');
+    setError(null);
     setDialogOpen(true);
   }
 
   /**
-   * 既存ガジェット編集ダイアログを開く。
+   * 既存ガジェットの編集モーダルを開く。
    *
-   * @param gadget 編集対象ガジェット
+   * @param gadget 編集対象レコード
    */
   function openEditDialog(gadget: Gadget) {
     setEditing(gadget);
-    setFormError(null);
     setName(gadget.name);
-    setCategory(gadget.category ?? '');
+    setManufacturer(gadget.manufacturer ?? '');
+    setModel(gadget.model ?? '');
+    setCategoryId(gadget.category_id);
     setImageUrl(gadget.image_url);
+    setDescription(gadget.description);
     setProductUrl(gadget.product_url ?? '');
-    setDescriptionMd(gadget.description_md);
+    setError(null);
     setDialogOpen(true);
   }
 
   /**
-   * ガジェットを保存（作成または更新）する。
-   *
-   * @param event フォーム送信イベント
+   * ガジェットの作成・更新を Server Action で保存する。
    */
-  function handleSave(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setFormError(null);
-
+  function handleSave() {
+    setError(null);
     startTransition(async () => {
       const result = await saveGadgetAction({
         id: editing?.id,
         name,
-        category,
+        manufacturer,
+        model,
+        category_id: categoryId,
         image_url: imageUrl,
-        description_md: descriptionMd,
+        description,
         product_url: productUrl,
-        sort_order: editing ? editing.sort_order : items.length,
+        sort_order: editing?.sort_order ?? items.length,
       });
 
       if (!result.ok) {
-        setFormError(result.error);
+        setError(result.error);
         return;
       }
 
-      setItems((prev) =>
-        editing
-          ? prev.map((item) => (item.id === editing.id ? result.data : item))
-          : [...prev, result.data],
-      );
+      setItems((prev) => {
+        const exists = prev.some((item) => item.id === result.data.id);
+        return exists
+          ? prev.map((item) => (item.id === result.data.id ? result.data : item))
+          : [...prev, result.data];
+      });
       setDialogOpen(false);
       toast({
         type: 'success',
-        title: editing ? 'ガジェットを更新しました' : 'ガジェットを追加しました',
-        description: result.data.name,
+        title: editing
+          ? `「${result.data.name}」を更新しました`
+          : `「${result.data.name}」を追加しました`,
       });
     });
   }
@@ -228,7 +327,7 @@ export function GadgetsManager({ initialItems }: GadgetsManagerProps) {
   /**
    * 指定ガジェットを削除する。
    *
-   * @param gadget 削除対象ガジェット
+   * @param gadget 削除対象レコード
    */
   async function handleDelete(gadget: Gadget) {
     setError(null);
@@ -238,47 +337,8 @@ export function GadgetsManager({ initialItems }: GadgetsManagerProps) {
       throw new Error(result.error);
     }
     setItems((prev) => prev.filter((item) => item.id !== gadget.id));
-    toast({
-      type: 'success',
-      title: `「${gadget.name}」を削除しました`,
-    });
+    toast({ type: 'success', title: `「${gadget.name}」を削除しました` });
   }
-
-  /**
-   * ガジェット一覧の表示順を上下に1つ移動して保存する。
-   *
-   * @param index 現在の並び順インデックス
-   * @param direction 移動方向（`-1`: 上、 `1`: 下）
-   */
-  function handleMove(index: number, direction: -1 | 1) {
-    const targetIndex = index + direction;
-    if (targetIndex < 0 || targetIndex >= items.length) {
-      return;
-    }
-    const reordered = [...items];
-    const [moved] = reordered.splice(index, 1);
-    if (!moved) {
-      return;
-    }
-    reordered.splice(targetIndex, 0, moved);
-    const normalized = reordered.map((item, idx) => ({ ...item, sort_order: idx }));
-    setItems(normalized);
-
-    startTransition(async () => {
-      const result = await reorderGadgetsAction(normalized.map((item) => item.id));
-      if (!result.ok) {
-        setError(result.error);
-        return;
-      }
-      toast({
-        type: 'success',
-        title: '表示順を保存しました',
-      });
-    });
-  }
-
-  const canReorder = !normalizedQuery && resolvedActiveTab === 'all';
-  const rowMotion = createListRowMotion(reduce);
 
   return (
     <>
@@ -286,36 +346,40 @@ export function GadgetsManager({ initialItems }: GadgetsManagerProps) {
         title="Gadgets"
         searchValue={search}
         onSearchChange={setSearch}
-        searchPlaceholder="ガジェット名・カテゴリで検索..."
-        searchAriaLabel="ガジェットを検索"
+        searchPlaceholder="製品名・メーカー・モデル・カテゴリで検索..."
+        searchAriaLabel="Gadgets を検索"
         primaryAction={{
           label: 'ガジェットを追加',
           icon: <Plus size={15} aria-hidden="true" />,
           onClick: openCreateDialog,
         }}
-        tabs={tabs}
+        tabs={categoryTabs}
         activeTab={resolvedActiveTab}
-        onTabChange={setActiveTab}
-        tabsAriaLabel="ガジェットカテゴリタブ"
+        onTabChange={setActiveCategory}
+        tabsAriaLabel="Gadgets カテゴリタブ"
         alert={
-          error ? (
-            <Alert tone="danger" title="操作エラー" onDismiss={() => setError(null)}>
+          error && !dialogOpen ? (
+            <Alert
+              tone="danger"
+              title="操作エラー"
+              onDismiss={() => setError(null)}
+            >
               {error}
             </Alert>
           ) : null
         }
       >
-        {filteredItems.length === 0 ? (
+        {visibleItems.length === 0 ? (
           <EmptyState
             title={
               items.length === 0
-                ? 'ガジェットがまだ登録されていません'
+                ? 'ガジェットはまだ登録されていません'
                 : '条件に一致するガジェットがありません'
             }
             description={
               items.length === 0
-                ? '普段使っているデバイスや周辺機器を紹介アイテムとして登録できます。'
-                : '検索キーワードや選択中のカテゴリタブを変更してお試しください。'
+                ? '愛用しているデバイスやガジェットを透過画像付きで登録しましょう。'
+                : '検索キーワードやカテゴリタブを変更してお試しください。'
             }
             icon={<Devices size={24} aria-hidden="true" />}
             action={
@@ -327,177 +391,247 @@ export function GadgetsManager({ initialItems }: GadgetsManagerProps) {
                   onClick={openCreateDialog}
                 >
                   <Plus size={15} aria-hidden="true" />
-                  <span>最初のガジェットを登録</span>
+                  <span>最初のガジェットを追加</span>
                 </Button>
               ) : undefined
             }
           />
         ) : (
-          <ul
-            className={contentPageShellStyles.list}
-            aria-label="ガジェット一覧"
-          >
-            <AnimatePresence initial={false}>
-              {filteredItems.map((gadget, index) => (
-                <motion.li
+          <ul className={styles.grid} aria-label="Gadgets 一覧">
+            {visibleItems.map((gadget, index) => {
+              const isDraggingThis =
+                dragVisual?.groupKey === GADGET_GROUP_KEY &&
+                dragVisual.fromIndex === index;
+              let dropEdge: 'before' | 'after' | undefined;
+              if (
+                dragVisual &&
+                dragVisual.groupKey === GADGET_GROUP_KEY &&
+                dragVisual.fromIndex !== index
+              ) {
+                if (
+                  dragVisual.insertIndex === index &&
+                  dragVisual.fromIndex !== index - 1
+                ) {
+                  dropEdge = 'before';
+                } else if (
+                  index === visibleItems.length - 1 &&
+                  dragVisual.insertIndex === visibleItems.length &&
+                  dragVisual.fromIndex !== index
+                ) {
+                  dropEdge = 'after';
+                }
+              }
+
+              return (
+                <li
                   key={gadget.id}
-                  className={contentPageShellStyles.listRow}
-                  {...rowMotion}
+                  ref={registerItemRef(
+                    GADGET_GROUP_KEY,
+                    index,
+                    visibleItems.length,
+                  )}
+                  className={styles.item}
                 >
-                  <div className={contentPageShellStyles.listRowMediaInner}>
-                    <div className="h-11 w-16 shrink-0 overflow-hidden rounded-[8px] border border-(--border-subtle) bg-(--surface-muted)">
+                  <article
+                    className={styles.card}
+                    data-reorderable={canReorder ? 'true' : undefined}
+                    data-dragging={isDraggingThis ? 'true' : undefined}
+                    data-drop-edge={dropEdge}
+                    onPointerDown={(event) =>
+                      handleItemPointerDown(
+                        event,
+                        GADGET_GROUP_KEY,
+                        index,
+                        visibleItems.length,
+                        false,
+                      )
+                    }
+                  >
+                    {canReorder ? (
+                      <button
+                        type="button"
+                        className={styles.dragHandle}
+                        data-no-drag="true"
+                        data-drag-handle="true"
+                        aria-label={`「${gadget.name}」をドラッグまたは矢印キーで並べ替え`}
+                        title="ドラッグして並べ替え"
+                        onPointerDown={(event) =>
+                          handleItemPointerDown(
+                            event,
+                            GADGET_GROUP_KEY,
+                            index,
+                            visibleItems.length,
+                            true,
+                          )
+                        }
+                        onKeyDown={(event) =>
+                          handleHandleKeyDown(
+                            event,
+                            GADGET_GROUP_KEY,
+                            index,
+                            visibleItems.length,
+                          )
+                        }
+                      >
+                        <More2 size={15} aria-hidden="true" />
+                      </button>
+                    ) : null}
+
+                    <div className={styles.menuAnchor} data-no-drag="true">
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={`「${gadget.name}」の操作メニュー`}
+                            title="操作メニュー"
+                          >
+                            <MoreH size={16} aria-hidden="true" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent sideOffset={6} align="end">
+                          <DropdownMenuItem
+                            icon={<Edit2 size={15} aria-hidden="true" />}
+                            onSelect={() => openEditDialog(gadget)}
+                          >
+                            編集
+                          </DropdownMenuItem>
+                          {gadget.product_url ? (
+                            <DropdownMenuItem
+                              icon={<Export size={15} aria-hidden="true" />}
+                              onSelect={() => {
+                                window.open(
+                                  gadget.product_url ?? '',
+                                  '_blank',
+                                  'noopener,noreferrer',
+                                );
+                              }}
+                            >
+                              製品リンクを開く
+                            </DropdownMenuItem>
+                          ) : null}
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem
+                            icon={<Trash size={15} aria-hidden="true" />}
+                            destructive
+                            onSelect={() => setDeleteTarget(gadget)}
+                          >
+                            削除
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </div>
+
+                    <div className={styles.mediaFrame}>
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
                         src={gadget.image_url}
                         alt={gadget.name}
                         loading="lazy"
-                        className="h-full w-full object-cover"
+                        draggable={false}
+                        className={styles.image}
                       />
                     </div>
 
-                    <div className="min-w-0 space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span
-                          className="tabular-nums text-(--text-muted)"
-                          style={{ fontSize: 'var(--text-xs)' }}
-                        >
-                          #{gadget.sort_order + 1}
+                    <div className={styles.meta}>
+                      <button
+                        type="button"
+                        className={styles.cardTrigger}
+                        onClick={() => {
+                          if (shouldSuppressClick()) {
+                            return;
+                          }
+                          openEditDialog(gadget);
+                        }}
+                      >
+                        {gadget.name}
+                      </button>
+                      {gadget.manufacturer ? (
+                        <span className={styles.manufacturer}>
+                          {gadget.manufacturer}
                         </span>
-                        <span
-                          className="truncate text-(--foreground)"
-                          style={{ fontSize: 'var(--text-sm)', fontWeight: 500 }}
-                        >
-                          {gadget.name}
-                        </span>
-                        {gadget.category ? (
-                          <Badge size="sm" tone="neutral" outline>
-                            {gadget.category}
-                          </Badge>
-                        ) : null}
-                      </div>
-
-                      <div className={contentPageShellStyles.rowMeta}>
-                        {gadget.product_url ? (
-                          <a
-                            href={gadget.product_url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex max-w-[260px] items-center gap-1 truncate text-(--accent) no-underline hover:underline"
-                          >
-                            <Link2 size={12} aria-hidden="true" />
-                            <span className="truncate">{gadget.product_url}</span>
-                          </a>
-                        ) : null}
-                        {gadget.description_md ? (
-                          <span className="truncate max-w-[44ch]">
-                            {gadget.description_md}
-                          </span>
-                        ) : null}
-                      </div>
+                      ) : null}
                     </div>
-
-                    <div className={contentPageShellStyles.rowActions}>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label="前へ移動"
-                        disabled={!canReorder || index === 0 || isPending}
-                        onClick={() => handleMove(index, -1)}
-                      >
-                        <ArrowUp size={14} aria-hidden="true" />
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label="後ろへ移動"
-                        disabled={
-                          !canReorder ||
-                          index === filteredItems.length - 1 ||
-                          isPending
-                        }
-                        onClick={() => handleMove(index, 1)}
-                      >
-                        <ArrowDown size={14} aria-hidden="true" />
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        size="sm"
-                        onClick={() => openEditDialog(gadget)}
-                      >
-                        <Edit2 size={14} aria-hidden="true" />
-                        <span>編集</span>
-                      </Button>
-                      <DeleteConfirmButton
-                        confirmTitle={`「${gadget.name}」を削除しますか？`}
-                        onConfirm={() => handleDelete(gadget)}
-                      />
-                    </div>
-                  </div>
-                </motion.li>
-              ))}
-            </AnimatePresence>
+                  </article>
+                </li>
+              );
+            })}
           </ul>
         )}
+
+        <div className={styles.srOnly} role="status" aria-live="polite">
+          {liveAnnouncement}
+        </div>
       </ContentPageShell>
 
-      {/* 追加・編集ダイアログ */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent
           title={editing ? 'ガジェットを編集' : 'ガジェットを追加'}
-          description="ガジェットの画像・製品リンク・Markdown 形式の紹介文を設定します。"
+          description="透過画像・メーカー・モデル・カテゴリ・紹介文を登録します。"
         >
-          <form
-            onSubmit={handleSave}
-            className="mt-4 flex max-h-[75vh] flex-col gap-4 overflow-y-auto pr-1"
-          >
-            {formError ? (
-              <Alert tone="danger" title="入力エラー">
-                {formError}
+          <div className="mt-4 flex max-h-[75vh] flex-col gap-4 overflow-y-auto pr-1">
+            {error ? (
+              <Alert tone="danger" title="保存エラー">
+                {error}
               </Alert>
             ) : null}
 
-            <div className="grid gap-4 sm:grid-cols-2">
+            <Input
+              label="ガジェット名"
+              placeholder="例: AirPods Max"
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+            />
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Input
-                label="ガジェット名"
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-                placeholder="例: HHKB Professional HYBRID"
-                required
+                label="メーカー（任意）"
+                placeholder="例: Apple / HARIO"
+                value={manufacturer}
+                onChange={(event) => setManufacturer(event.target.value)}
               />
               <Input
-                label="カテゴリ（任意）"
-                value={category}
-                onChange={(event) => setCategory(event.target.value)}
-                placeholder="例: キーボード / オーディオ"
+                label="モデル（任意）"
+                placeholder="例: スペースブラック / 512GB"
+                value={model}
+                onChange={(event) => setModel(event.target.value)}
               />
             </div>
+
+            <CategorySelect
+              type="gadget"
+              categories={categories}
+              value={categoryId}
+              onChange={setCategoryId}
+              onCategoryCreated={(created) =>
+                setCategories((prev) =>
+                  [...prev, created].sort((a, b) => a.name.localeCompare(b.name)),
+                )
+              }
+            />
 
             <Input
               label="製品リンク URL（任意）"
               type="url"
+              placeholder="https://..."
               value={productUrl}
               onChange={(event) => setProductUrl(event.target.value)}
-              placeholder="https://example.com/product"
             />
 
             <ImageUploadField
-              label="ガジェット画像"
+              label="ガジェット画像（透過 PNG 推奨・1:1 表示）"
+              folder="gadgets"
               value={imageUrl}
               onChange={setImageUrl}
-              folder="gadgets"
-              required
             />
 
-            <DynamicRichEditor
-              label="紹介文（Markdown）"
-              value={descriptionMd}
-              onChange={setDescriptionMd}
-              mediaFolder="gadgets"
-              minHeight={220}
-              compact
+            <Textarea
+              label="紹介文"
+              placeholder="使い心地や気に入っているポイントを入力してください。"
+              rows={4}
+              value={description}
+              onChange={(event) => setDescription(event.target.value)}
             />
 
             <div className="flex justify-end gap-2 pt-2">
@@ -508,13 +642,38 @@ export function GadgetsManager({ initialItems }: GadgetsManagerProps) {
               >
                 キャンセル
               </Button>
-              <Button type="submit" variant="primary" loading={isPending}>
-                {editing ? '変更を保存' : '登録する'}
+              <Button
+                type="button"
+                variant="primary"
+                loading={isPending}
+                onClick={handleSave}
+              >
+                {editing ? '更新する' : '追加する'}
               </Button>
             </div>
-          </form>
+          </div>
         </DialogContent>
       </Dialog>
+
+      <DeleteConfirmDialog
+        open={deleteTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setDeleteTarget(null);
+          }
+        }}
+        title={
+          deleteTarget
+            ? `「${deleteTarget.name}」を削除しますか？`
+            : 'ガジェットを削除しますか？'
+        }
+        onConfirm={async () => {
+          if (!deleteTarget) {
+            return;
+          }
+          await handleDelete(deleteTarget);
+        }}
+      />
     </>
   );
 }

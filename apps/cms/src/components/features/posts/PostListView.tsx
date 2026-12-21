@@ -2,12 +2,29 @@
 
 import { useMemo, useState, useTransition } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import type { Category, PostType, PostWithRelations } from '@hcbnet/types';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { DocumentText, Edit2, Heart, Plus } from 'reicon-react';
+import {
+  DocumentText,
+  Edit2,
+  Eye,
+  EyeSlash,
+  Heart,
+  MoreH,
+  Plus,
+  Trash,
+} from 'reicon-react';
 import { Alert } from '@/components/arc/alert/alert';
 import { Badge } from '@/components/arc/badge/badge';
 import { Button } from '@/components/arc/button/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/arc/dropdown-menu/dropdown-menu';
 import { EmptyState } from '@/components/arc/empty-state/empty-state';
 import { useToastStack } from '@/components/arc/toast-stack/toast-stack';
 import {
@@ -16,7 +33,7 @@ import {
   createListRowMotion,
   type ContentTabItem,
 } from '@/components/layout/ContentPageShell';
-import { DeleteConfirmButton } from '@/components/layout/DeleteConfirmButton';
+import { DeleteConfirmDialog } from '@/components/layout/DeleteConfirmDialog';
 import { deletePostAction, togglePostStatusAction } from '@/lib/cms/actions';
 import { formatDateTimeJa, POST_TYPE_META } from '@/lib/cms/types';
 import {
@@ -88,6 +105,7 @@ export function PostListView({
   initialPosts,
   categories = [],
 }: PostListViewProps) {
+  const router = useRouter();
   const [posts, setPosts] = useState<PostWithRelations[]>(initialPosts);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] =
@@ -95,6 +113,9 @@ export function PostListView({
   const [activeTab, setActiveTab] = useState<string>('all');
   const [error, setError] = useState<string | null>(null);
   const [togglingId, setTogglingId] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<PostWithRelations | null>(
+    null,
+  );
   const [, startTransition] = useTransition();
   const reduce = useReducedMotion() ?? false;
   const { toast } = useToastStack();
@@ -369,30 +390,50 @@ export function PostListView({
                         </div>
                       ) : null}
 
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        loading={togglingId === post.id}
-                        onClick={() => handleToggleStatus(post)}
-                      >
-                        {isPublished ? '下書きに戻す' : '公開する'}
-                      </Button>
-
-                      <Link
-                        href={`${meta.basePath}/${post.id}`}
-                        className="no-underline"
-                      >
-                        <Button type="button" variant="secondary" size="sm">
-                          <Edit2 size={14} aria-hidden="true" />
-                          <span>編集</span>
-                        </Button>
-                      </Link>
-
-                      <DeleteConfirmButton
-                        confirmTitle={`「${post.title}」を削除しますか？`}
-                        onConfirm={() => handleDelete(post)}
-                      />
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={`「${post.title}」の操作メニュー`}
+                            title="操作メニュー"
+                          >
+                            <MoreH size={16} aria-hidden="true" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent sideOffset={6} align="end">
+                          <DropdownMenuItem
+                            icon={
+                              isPublished ? (
+                                <EyeSlash size={15} aria-hidden="true" />
+                              ) : (
+                                <Eye size={15} aria-hidden="true" />
+                              )
+                            }
+                            disabled={togglingId === post.id}
+                            onSelect={() => handleToggleStatus(post)}
+                          >
+                            {isPublished ? '下書きに戻す' : '公開する'}
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            icon={<Edit2 size={15} aria-hidden="true" />}
+                            onSelect={() =>
+                              router.push(`${meta.basePath}/${post.id}`)
+                            }
+                          >
+                            編集
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem
+                            icon={<Trash size={15} aria-hidden="true" />}
+                            destructive
+                            onSelect={() => setDeleteTarget(post)}
+                          >
+                            削除
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     </div>
                   </div>
                 </motion.li>
@@ -401,6 +442,26 @@ export function PostListView({
           </AnimatePresence>
         </ul>
       )}
+
+      <DeleteConfirmDialog
+        open={deleteTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setDeleteTarget(null);
+          }
+        }}
+        title={
+          deleteTarget
+            ? `「${deleteTarget.title}」を削除しますか？`
+            : '投稿を削除しますか？'
+        }
+        onConfirm={async () => {
+          if (!deleteTarget) {
+            return;
+          }
+          await handleDelete(deleteTarget);
+        }}
+      />
     </ContentPageShell>
   );
 }

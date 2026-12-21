@@ -300,7 +300,7 @@ export async function createCategoryAction(
     return { ok: false, error: error?.message ?? 'カテゴリの作成に失敗しました。' };
   }
 
-  revalidatePath(POST_TYPE_META[type].basePath);
+  revalidatePath(type === 'gadget' ? '/gadgets' : POST_TYPE_META[type].basePath);
   return { ok: true, data };
 }
 
@@ -451,9 +451,11 @@ export async function saveGadgetAction(
 
   const payload = {
     name,
-    category: input.category.trim() || null,
+    manufacturer: input.manufacturer.trim() || null,
+    model: input.model.trim() || null,
+    category_id: input.category_id || null,
     image_url: imageUrl,
-    description_md: input.description_md,
+    description: input.description,
     product_url: input.product_url.trim() || null,
     sort_order: Number.isFinite(input.sort_order) ? input.sort_order : 0,
   };

@@ -1,0 +1,273 @@
+/* Girls 16:9 最大4枚横並びグリッドレイアウト */
+
+.sections {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sectionHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sectionHeadingGroup {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sectionHeading {
+  margin: 0;
+  color: var(--foreground);
+  font-family: var(--font-display);
+  font-size: var(--text-base);
+  font-weight: 500;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+@container content-body (min-width: 520px) {
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+}
+
+@container content-body (min-width: 920px) {
+  .grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 16px;
+  }
+}
+
+.item {
+  position: relative;
+  min-width: 0;
+}
+
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  margin: -8px;
+  border-radius: var(--radius-lg);
+  padding: 8px;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    opacity var(--duration-fast) var(--ease-standard);
+}
+
+.card[data-reorderable='true'] {
+  cursor: grab;
+}
+
+.card[data-dragging='true'] {
+  opacity: 0.38;
+  cursor: grabbing;
+}
+
+.card[data-drop-edge='before']::before,
+.card[data-drop-edge='after']::after {
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  z-index: 4;
+  width: 3px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  content: '';
+  pointer-events: none;
+}
+
+.card[data-drop-edge='before']::before {
+  left: -4px;
+}
+
+.card[data-drop-edge='after']::after {
+  right: -4px;
+}
+
+.mediaFrame {
+  position: relative;
+  width: 100%;
+  flex-shrink: 0;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  background: var(--surface-muted);
+}
+
+.image {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+  user-select: none;
+  transition: transform var(--duration-standard) var(--ease-out);
+}
+
+.meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  margin-top: 10px;
+  padding-inline: 2px;
+}
+
+.cardTrigger {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--foreground);
+  font-family: inherit;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  line-height: 1.45;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.cardTrigger::after {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  content: '';
+}
+
+.card[data-reorderable='true'] .cardTrigger {
+  cursor: grab;
+}
+
+.card[data-dragging='true'] .cardTrigger {
+  cursor: grabbing;
+}
+
+.animeTitle {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-weight: 400;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.menuAnchor {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 2;
+  border-radius: var(--radius-sm);
+  background: color-mix(in oklab, var(--surface) 84%, transparent);
+  backdrop-filter: blur(8px);
+  opacity: 0;
+  transition: opacity var(--duration-fast) var(--ease-standard);
+}
+
+.dragHandle {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: color-mix(in oklab, var(--surface) 84%, transparent);
+  backdrop-filter: blur(8px);
+  color: var(--text-secondary);
+  opacity: 0;
+  cursor: grab;
+  touch-action: none;
+  transition:
+    opacity var(--duration-fast) var(--ease-standard),
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+}
+
+.card:focus-within .menuAnchor,
+.card:focus-within .dragHandle,
+.menuAnchor:has([data-state='open']) {
+  opacity: 1;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .card:hover {
+    background: color-mix(in oklab, var(--foreground) 4%, transparent);
+  }
+
+  .card:hover .image {
+    transform: scale(1.02);
+  }
+
+  .card:hover .menuAnchor,
+  .card:hover .dragHandle {
+    opacity: 1;
+  }
+
+  .dragHandle:hover {
+    background: var(--surface);
+    color: var(--foreground);
+  }
+}
+
+@media (hover: none), (pointer: coarse) {
+  .menuAnchor,
+  .dragHandle {
+    opacity: 1;
+  }
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card,
+  .image,
+  .menuAnchor,
+  .dragHandle {
+    transition: none;
+  }
+
+  .card:hover .image {
+    transform: none;
+  }
+}

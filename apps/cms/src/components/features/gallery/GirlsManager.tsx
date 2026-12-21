@@ -2,12 +2,18 @@
 
 import { useMemo, useState, useTransition } from 'react';
 import type { AnimeGirl, SeasonCour } from '@hcbnet/types';
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { ArrowDown, ArrowUp, Award, Edit2, Plus } from 'reicon-react';
+import { Award, Edit2, More2, MoreH, Plus, Trash } from 'reicon-react';
 import { Alert } from '@/components/arc/alert/alert';
 import { Badge } from '@/components/arc/badge/badge';
 import { Button } from '@/components/arc/button/button';
 import { Dialog, DialogContent } from '@/components/arc/dialog/dialog';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/arc/dropdown-menu/dropdown-menu';
 import { EmptyState } from '@/components/arc/empty-state/empty-state';
 import { Input } from '@/components/arc/input/input';
 import { Select } from '@/components/arc/select/select';
@@ -16,19 +22,23 @@ import { DynamicRichEditor } from '@/components/editor/DynamicRichEditor';
 import { ImageUploadField } from '@/components/features/media/ImageUploadField';
 import {
   ContentPageShell,
-  contentPageShellStyles,
-  createListRowMotion,
   type ContentTabItem,
 } from '@/components/layout/ContentPageShell';
-import { DeleteConfirmButton } from '@/components/layout/DeleteConfirmButton';
+import { DeleteConfirmDialog } from '@/components/layout/DeleteConfirmDialog';
 import {
   deleteAnimeGirlAction,
   reorderAnimeGirlsAction,
   saveAnimeGirlAction,
 } from '@/lib/cms/actions';
 import { formatSeasonLabel, SEASON_COUR_OPTIONS } from '@/lib/cms/types';
+import {
+  reorderArrayByInsertIndex,
+  useGridDragReorder,
+} from './useGridDragReorder';
+import styles from './GirlsManager.module.css';
 
 export interface GirlsManagerProps {
+  /** サーバー側で取得した初期キャラクター一覧 */
   initialItems: AnimeGirl[];
 }
 
@@ -73,8 +83,8 @@ function matchesGirlQuery(item: AnimeGirl, normalizedQuery: string): boolean {
 
 /**
  * Girls（クール別アニメキャラクター紹介・1クール最大4人）の管理コンポーネント。
- * 全ページ共通のスリムヘッダー、年別切替タブ、検索、枠数インジケーター、
- * フラットなディバイダ行リスト、および削除確認ボタンを提供する。
+ * 年別切替タブ、最大 4 枚横並びの 16:9 ギャラリーグリッド、ドラッグ並べ替え、
+ * および 3 点リーダメニュー（編集・削除）を提供する。
  *
  * @param props サーバー側で取得した初期キャラクター一覧
  * @returns Girls 管理 UI の JSX 要素
@@ -85,10 +95,10 @@ export function GirlsManager({ initialItems }: GirlsManagerProps) {
   const [selectedYearKey, setSelectedYearKey] = useState<string>('all');
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<AnimeGirl | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<AnimeGirl | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
-  const reduce = useReducedMotion() ?? false;
   const { toast } = useToastStack();
 
   // フォーム状態（初回レンダーはサーバー安全な固定初期値とし、ダイアログ起動時に現在クールを反映）
@@ -101,7 +111,7 @@ export function GirlsManager({ initialItems }: GirlsManagerProps) {
 
   const normalizedQuery = search.trim().toLowerCase();
 
-  // 全登録クール一覧（タブ定義の基準・年降順＆クール降順）
+  // 全登録クール一覧（年降順＆クール降順）
   const allSeasons = useMemo(() => {
     const map = new Map<
       string,
@@ -197,6 +207,76 @@ export function GirlsManager({ initialItems }: GirlsManagerProps) {
 
   const activeYear =
     resolvedYearKey === 'all' ? null : Number(resolvedYearKey);
+
+  const canReorder = !normalizedQuery && !isPending;
+
+  /**
+   * 同一クール内でのドラッグまたはキーボード操作による並べ替えを楽観適用し、DB へ保存する。
+   *
+   * @param groupKey 対象クールのグループキー（`${year}-${cour}`）
+   * @param fromIndex 移動元インデックス
+   * @param insertIndex 挿入先インデックス
+   */
+  function handleSeasonDragReorder(
+    groupKey: string,
+    fromIndex: number,
+    insertIndex: number,
+  ) {
+    const group = allSeasons.find((entry) => entry.key === groupKey);
+    if (!group) {
+      return;
+    }
+
+    const reordered = reorderArrayByInsertIndex(
+      group.items,
+      fromIndex,
+      insertIndex,
+    );
+    if (reordered === group.items) {
+      return;
+    }
+
+    const previous = items;
+    const updatedOrderMap = new Map(
+      reordered.map((item, idx) => [item.id, idx]),
+    );
+    setItems((prev) =>
+      prev.map((item) =>
+        updatedOrderMap.has(item.id)
+          ? { ...item, sort_order: updatedOrderMap.get(item.id)! }
+          : item,
+      ),
+    );
+    setError(null);
+
+    startTransition(async () => {
+      const result = await reorderAnimeGirlsAction(
+        reordered.map((item) => item.id),
+      );
+      if (!result.ok) {
+        setItems(previous);
+        setError(result.error);
+        return;
+      }
+      toast({
+        type: 'success',
+        title: '表示順を保存しました',
+      });
+    });
+  }
+
+  const {
+    dragVisual,
+    liveAnnouncement,
+    registerItemRef,
+    handleItemPointerDown,
+    handleHandleKeyDown,
+    shouldSuppressClick,
+  } = useGridDragReorder({
+    enabled: canReorder,
+    onReorder: handleSeasonDragReorder,
+    itemUnitLabel: 'キャラクター',
+  });
 
   /**
    * 新規登録ダイアログを開く（指定クールまたは表示中の年があれば初期セットする）。
@@ -311,57 +391,6 @@ export function GirlsManager({ initialItems }: GirlsManagerProps) {
     });
   }
 
-  /**
-   * 同一クール内でのキャラクター表示順を上下に1つ入れ替えて DB に反映する。
-   *
-   * @param groupItems クール内の全キャラクター一覧
-   * @param index 対象インデックス
-   * @param direction 移動方向（`-1`: 上、 `1`: 下）
-   */
-  function handleMoveInSeason(
-    groupItems: AnimeGirl[],
-    index: number,
-    direction: -1 | 1,
-  ) {
-    const targetIndex = index + direction;
-    if (targetIndex < 0 || targetIndex >= groupItems.length) {
-      return;
-    }
-
-    const reordered = [...groupItems];
-    const [moved] = reordered.splice(index, 1);
-    if (!moved) {
-      return;
-    }
-    reordered.splice(targetIndex, 0, moved);
-
-    const updatedOrderMap = new Map(
-      reordered.map((item, idx) => [item.id, idx]),
-    );
-    setItems((prev) =>
-      prev.map((item) =>
-        updatedOrderMap.has(item.id)
-          ? { ...item, sort_order: updatedOrderMap.get(item.id)! }
-          : item,
-      ),
-    );
-
-    startTransition(async () => {
-      const result = await reorderAnimeGirlsAction(reordered.map((item) => item.id));
-      if (!result.ok) {
-        setError(result.error);
-        return;
-      }
-      toast({
-        type: 'success',
-        title: '表示順を保存しました',
-      });
-    });
-  }
-
-  const canReorder = !normalizedQuery;
-  const rowMotion = createListRowMotion(reduce);
-
   return (
     <>
       <ContentPageShell
@@ -415,21 +444,17 @@ export function GirlsManager({ initialItems }: GirlsManagerProps) {
             }
           />
         ) : (
-          <div className="flex flex-col gap-6">
+          <div className={styles.sections}>
             {visibleGroups.map((group) => {
               const isFull = group.items.length >= 4;
+              const groupCanReorder =
+                canReorder && group.matchedItems.length > 1;
+
               return (
-                <section key={group.key} className="flex flex-col gap-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2 pb-1">
-                    <div className="flex items-center gap-2">
-                      <h2
-                        className="text-(--foreground)"
-                        style={{
-                          fontFamily: 'var(--font-display)',
-                          fontSize: 'var(--text-base)',
-                          fontWeight: 500,
-                        }}
-                      >
+                <section key={group.key} className={styles.section}>
+                  <div className={styles.sectionHeader}>
+                    <div className={styles.sectionHeadingGroup}>
+                      <h2 className={styles.sectionHeading}>
                         {formatSeasonLabel(group.year, group.cour)}
                       </h2>
                       <Badge size="sm" tone={isFull ? 'info' : 'neutral'}>
@@ -455,114 +480,165 @@ export function GirlsManager({ initialItems }: GirlsManagerProps) {
                   </div>
 
                   <ul
-                    className={contentPageShellStyles.list}
+                    className={styles.grid}
                     aria-label={`${formatSeasonLabel(group.year, group.cour)} のキャラクター一覧`}
                   >
-                    <AnimatePresence initial={false}>
-                      {group.matchedItems.map((girl, index) => (
-                        <motion.li
+                    {group.matchedItems.map((girl, index) => {
+                      const isDraggingThis =
+                        dragVisual?.groupKey === group.key &&
+                        dragVisual.fromIndex === index;
+
+                      let dropEdge: 'before' | 'after' | undefined;
+                      if (
+                        dragVisual &&
+                        dragVisual.groupKey === group.key &&
+                        dragVisual.fromIndex !== index
+                      ) {
+                        if (
+                          dragVisual.insertIndex === index &&
+                          dragVisual.fromIndex !== index - 1
+                        ) {
+                          dropEdge = 'before';
+                        } else if (
+                          index === group.matchedItems.length - 1 &&
+                          dragVisual.insertIndex === group.matchedItems.length &&
+                          dragVisual.fromIndex !== index
+                        ) {
+                          dropEdge = 'after';
+                        }
+                      }
+
+                      return (
+                        <li
                           key={girl.id}
-                          className={contentPageShellStyles.listRow}
-                          {...rowMotion}
+                          ref={registerItemRef(
+                            group.key,
+                            index,
+                            group.matchedItems.length,
+                          )}
+                          className={styles.item}
                         >
-                          <div className={contentPageShellStyles.listRowMediaInner}>
-                            <div className="h-11 w-16 shrink-0 overflow-hidden rounded-[8px] border border-(--border-subtle) bg-(--surface-muted)">
+                          <article
+                            className={styles.card}
+                            data-reorderable={
+                              groupCanReorder ? 'true' : undefined
+                            }
+                            data-dragging={isDraggingThis ? 'true' : undefined}
+                            data-drop-edge={dropEdge}
+                            onPointerDown={(event) =>
+                              handleItemPointerDown(
+                                event,
+                                group.key,
+                                index,
+                                group.matchedItems.length,
+                                false,
+                              )
+                            }
+                          >
+                            {groupCanReorder ? (
+                              <button
+                                type="button"
+                                className={styles.dragHandle}
+                                data-no-drag="true"
+                                data-drag-handle="true"
+                                aria-label={`「${girl.character_name}」をドラッグまたは矢印キーで並べ替え`}
+                                title="ドラッグして並べ替え"
+                                onPointerDown={(event) =>
+                                  handleItemPointerDown(
+                                    event,
+                                    group.key,
+                                    index,
+                                    group.matchedItems.length,
+                                    true,
+                                  )
+                                }
+                                onKeyDown={(event) =>
+                                  handleHandleKeyDown(
+                                    event,
+                                    group.key,
+                                    index,
+                                    group.matchedItems.length,
+                                  )
+                                }
+                              >
+                                <More2 size={15} aria-hidden="true" />
+                              </button>
+                            ) : null}
+
+                            <div className={styles.menuAnchor} data-no-drag="true">
+                              <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon-sm"
+                                    aria-label={`「${girl.character_name}」の操作メニュー`}
+                                    title="操作メニュー"
+                                  >
+                                    <MoreH size={16} aria-hidden="true" />
+                                  </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent sideOffset={6} align="end">
+                                  <DropdownMenuItem
+                                    icon={<Edit2 size={15} aria-hidden="true" />}
+                                    onSelect={() => openEditDialog(girl)}
+                                  >
+                                    編集
+                                  </DropdownMenuItem>
+                                  <DropdownMenuSeparator />
+                                  <DropdownMenuItem
+                                    icon={<Trash size={15} aria-hidden="true" />}
+                                    destructive
+                                    onSelect={() => setDeleteTarget(girl)}
+                                  >
+                                    削除
+                                  </DropdownMenuItem>
+                                </DropdownMenuContent>
+                              </DropdownMenu>
+                            </div>
+
+                            <div className={styles.mediaFrame}>
                               {/* eslint-disable-next-line @next/next/no-img-element */}
                               <img
                                 src={girl.image_url}
                                 alt={girl.character_name}
                                 loading="lazy"
-                                className="h-full w-full object-cover"
+                                draggable={false}
+                                className={styles.image}
                               />
                             </div>
 
-                            <div className="min-w-0 space-y-1">
-                              <div className="flex flex-wrap items-center gap-2">
-                                <span
-                                  className="tabular-nums text-(--text-muted)"
-                                  style={{ fontSize: 'var(--text-xs)' }}
-                                >
-                                  #{girl.sort_order + 1}
-                                </span>
-                                <span
-                                  className="truncate text-(--foreground)"
-                                  style={{
-                                    fontSize: 'var(--text-sm)',
-                                    fontWeight: 500,
-                                  }}
-                                >
-                                  {girl.character_name}
-                                </span>
-                                <span
-                                  className="truncate text-(--text-secondary)"
-                                  style={{ fontSize: 'var(--text-xs)' }}
-                                >
-                                  {girl.anime_title}
-                                </span>
-                              </div>
-
-                              {girl.description_md ? (
-                                <div className={contentPageShellStyles.rowMeta}>
-                                  <span className="max-w-[52ch] truncate">
-                                    {girl.description_md}
-                                  </span>
-                                </div>
-                              ) : null}
+                            <div className={styles.meta}>
+                              <button
+                                type="button"
+                                className={styles.cardTrigger}
+                                onClick={() => {
+                                  if (shouldSuppressClick()) {
+                                    return;
+                                  }
+                                  openEditDialog(girl);
+                                }}
+                              >
+                                {girl.character_name}
+                              </button>
+                              <span className={styles.animeTitle}>
+                                {girl.anime_title}
+                              </span>
                             </div>
-
-                            <div className={contentPageShellStyles.rowActions}>
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon-sm"
-                                aria-label="前へ移動"
-                                disabled={!canReorder || index === 0 || isPending}
-                                onClick={() =>
-                                  handleMoveInSeason(group.items, index, -1)
-                                }
-                              >
-                                <ArrowUp size={14} aria-hidden="true" />
-                              </Button>
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon-sm"
-                                aria-label="後ろへ移動"
-                                disabled={
-                                  !canReorder ||
-                                  index === group.items.length - 1 ||
-                                  isPending
-                                }
-                                onClick={() =>
-                                  handleMoveInSeason(group.items, index, 1)
-                                }
-                              >
-                                <ArrowDown size={14} aria-hidden="true" />
-                              </Button>
-                              <Button
-                                type="button"
-                                variant="secondary"
-                                size="sm"
-                                onClick={() => openEditDialog(girl)}
-                              >
-                                <Edit2 size={14} aria-hidden="true" />
-                                <span>編集</span>
-                              </Button>
-                              <DeleteConfirmButton
-                                confirmTitle={`「${girl.character_name}」を削除しますか？`}
-                                onConfirm={() => handleDelete(girl)}
-                              />
-                            </div>
-                          </div>
-                        </motion.li>
-                      ))}
-                    </AnimatePresence>
+                          </article>
+                        </li>
+                      );
+                    })}
                   </ul>
                 </section>
               );
             })}
           </div>
         )}
+
+        <div className={styles.srOnly} role="status" aria-live="polite">
+          {liveAnnouncement}
+        </div>
       </ContentPageShell>
 
       {/* 追加・編集ダイアログ */}
@@ -617,7 +693,7 @@ export function GirlsManager({ initialItems }: GirlsManagerProps) {
             </div>
 
             <ImageUploadField
-              label="キャラクター画像"
+              label="キャラクター画像（16:9 推奨）"
               value={imageUrl}
               onChange={setImageUrl}
               folder="girls"
@@ -648,6 +724,26 @@ export function GirlsManager({ initialItems }: GirlsManagerProps) {
           </form>
         </DialogContent>
       </Dialog>
+
+      <DeleteConfirmDialog
+        open={deleteTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setDeleteTarget(null);
+          }
+        }}
+        title={
+          deleteTarget
+            ? `「${deleteTarget.character_name}」を削除しますか？`
+            : 'キャラクターを削除しますか？'
+        }
+        onConfirm={async () => {
+          if (!deleteTarget) {
+            return;
+          }
+          await handleDelete(deleteTarget);
+        }}
+      />
     </>
   );
 }

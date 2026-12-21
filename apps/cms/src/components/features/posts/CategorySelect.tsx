@@ -24,7 +24,7 @@ export interface CategorySelectProps {
 const NONE_VALUE = '__none__';
 
 /**
- * Blog / Diary / Works 投稿用のカテゴリ選択セレクトボックス。
+ * Blog / Diary / Works / Gadgets 共通のカテゴリ選択セレクトボックス。
  * 必要に応じてその場で新しいカテゴリを作成するダイアログを提供する。
  *
  * @param props カテゴリ種別・一覧・選択値・変更および作成時コールバック
@@ -109,7 +109,11 @@ export function CategorySelect({
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent
           title="新しいカテゴリを作成"
-          description="作成したカテゴリはすぐにこの記事へ割り当てられます。"
+          description={
+            type === 'gadget'
+              ? '作成したカテゴリはすぐにこのガジェットへ割り当てられます。'
+              : '作成したカテゴリはすぐにこの記事へ割り当てられます。'
+          }
         >
           <div className="mt-4 flex flex-col gap-4">
             {error ? (
@@ -119,13 +123,17 @@ export function CategorySelect({
             ) : null}
             <Input
               label="カテゴリ名"
-              placeholder="例: TypeScript / 日常 / Webアプリ"
+              placeholder={
+                type === 'gadget'
+                  ? '例: デスク / オーディオ / カメラ'
+                  : '例: TypeScript / 日常 / Webアプリ'
+              }
               value={name}
               onChange={(event) => setName(event.target.value)}
             />
             <Input
               label="スラッグ（任意・未入力で自動生成）"
-              placeholder="例: typescript"
+              placeholder={type === 'gadget' ? '例: desk' : '例: typescript'}
               value={slug}
               onChange={(event) => setSlug(event.target.value)}
             />

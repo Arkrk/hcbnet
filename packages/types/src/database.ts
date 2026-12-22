@@ -46,7 +46,7 @@ export type AnimeGirl = {
   character_name: string;
   anime_title: string;
   image_url: string;
-  description_md: string;
+  description: string;
   sort_order: number;
   created_at: string;
 };
@@ -59,7 +59,8 @@ export type Gadget = {
   category_id: string | null;
   image_url: string;
   description: string;
-  product_url: string | null;
+  quantity: number;
+  is_archived: boolean;
   sort_order: number;
   created_at: string;
 };

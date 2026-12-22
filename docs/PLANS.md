@@ -106,8 +106,8 @@ GitHub OAuth ログイン後、左サイドバーから全コンテンツへシ�
 * **Blog**: Blog記事の一覧・検索・新規作成・編集・公開管理
 * **Diary**: Diary記事の一覧・検索・新規作成・編集・公開管理
 * **Works**: 制作物の一覧・カテゴリ管理・技術スタックタグ管理・詳細記事編集
-* **Girls**: 年別タブでのフィルタリング、クール別最大4枠の16:9キャラ登録・ドラッグ並び替え・解説編集
-* **Gadgets**: ガジェットの登録・透過画像アップロード（1:1 `object-fit: contain`）・DBカテゴリ/メーカー/モデル/プレーンテキスト紹介文編集・ドラッグ並び替え
+* **Girls**: 年別タブでのフィルタリング、クール別最大4枠の16:9キャラ登録・ドラッグ並び替え・プレーンテキスト紹介文編集（Drawer）
+* **Gadgets**: ガジェットの登録・透過画像アップロード（1:1 `object-fit: contain`）・DBカテゴリ/メーカー/モデル/所有数/アーカイブ/プレーンテキスト紹介文編集（Drawer）・ドラッグ並び替え
 * **About**: 自己紹介ページ本文（Markdown）の編集・プレビュー
 * **Media**: Cloudflare R2（S3互換API）上のアップロード済み画像の一覧・削除・カスタムドメイン配信URLコピー（Next.js API Route 経由でアップロード・管理し、R2側CORS設定不要）
 
@@ -206,7 +206,7 @@ create table anime_girls (
   character_name text not null,
   anime_title text not null,
   image_url text not null,
-  description_md text not null default '',
+  description text not null default '',
   sort_order integer not null default 0,
   created_at timestamptz not null default now()
 );
@@ -220,7 +220,8 @@ create table gadgets (
   category_id uuid references categories(id) on delete set null,
   image_url text not null,
   description text not null default '',
-  product_url text,
+  quantity integer not null default 1 check (quantity >= 1),
+  is_archived boolean not null default false,
   sort_order integer not null default 0,
   created_at timestamptz not null default now()
 );

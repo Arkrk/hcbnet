@@ -30,6 +30,7 @@
 
 .card {
   position: relative;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -91,7 +92,22 @@
   object-fit: contain;
   pointer-events: none;
   user-select: none;
-  transition: transform var(--duration-standard) var(--ease-out);
+  transition:
+    transform var(--duration-standard) var(--ease-out),
+    opacity var(--duration-fast) var(--ease-standard);
+}
+
+.card[data-archived='true'] .image {
+  opacity: 0.52;
+}
+
+.cornerBadge {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  z-index: 2;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
 }
 
 .meta {
@@ -120,6 +136,10 @@
   white-space: nowrap;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
+}
+
+.card[data-archived='true'] .cardTrigger {
+  color: var(--text-secondary);
 }
 
 .cardTrigger::after {
@@ -158,33 +178,41 @@
   transition: opacity var(--duration-fast) var(--ease-standard);
 }
 
-.dragHandle {
-  position: absolute;
-  top: 8px;
-  left: 8px;
-  z-index: 2;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--text-muted);
-  opacity: 0;
-  cursor: grab;
-  touch-action: none;
-  transition:
-    opacity var(--duration-fast) var(--ease-standard),
-    background-color var(--duration-fast) var(--ease-standard),
-    color var(--duration-fast) var(--ease-standard);
-}
-
 .card:focus-within .menuAnchor,
-.card:focus-within .dragHandle,
 .menuAnchor:has([data-state='open']) {
   opacity: 1;
+}
+
+.archiveSwitchRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface-muted);
+  padding: var(--space-3) var(--space-4);
+}
+
+.archiveSwitchMeta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.archiveSwitchTitle {
+  color: var(--foreground);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.archiveSwitchHint {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-weight: 400;
+  line-height: 1.4;
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -196,20 +224,13 @@
     transform: translateY(-2px);
   }
 
-  .card:hover .menuAnchor,
-  .card:hover .dragHandle {
+  .card:hover .menuAnchor {
     opacity: 1;
-  }
-
-  .dragHandle:hover {
-    background: var(--surface-muted);
-    color: var(--foreground);
   }
 }
 
 @media (hover: none), (pointer: coarse) {
-  .menuAnchor,
-  .dragHandle {
+  .menuAnchor {
     opacity: 1;
   }
 }
@@ -226,8 +247,7 @@
 @media (prefers-reduced-motion: reduce) {
   .card,
   .image,
-  .menuAnchor,
-  .dragHandle {
+  .menuAnchor {
     transition: none;
   }
 

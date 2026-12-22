@@ -2,18 +2,11 @@
 
 import { useMemo, useState, useTransition } from 'react';
 import type { Category, Gadget } from '@hcbnet/types';
-import {
-  Devices,
-  Edit2,
-  Export,
-  More2,
-  MoreH,
-  Plus,
-  Trash,
-} from 'reicon-react';
+import { Devices, Edit2, MoreH, Plus, Trash } from 'reicon-react';
 import { Alert } from '@/components/arc/alert/alert';
+import { Badge } from '@/components/arc/badge/badge';
 import { Button } from '@/components/arc/button/button';
-import { Dialog, DialogContent } from '@/components/arc/dialog/dialog';
+import { Drawer, DrawerContent } from '@/components/arc/drawer/drawer';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -23,8 +16,11 @@ import {
 } from '@/components/arc/dropdown-menu/dropdown-menu';
 import { EmptyState } from '@/components/arc/empty-state/empty-state';
 import { Input } from '@/components/arc/input/input';
+import { NumberField } from '@/components/arc/number-field/number-field';
+import { Switch } from '@/components/arc/switch/switch';
 import { Textarea } from '@/components/arc/textarea/textarea';
 import { useToastStack } from '@/components/arc/toast-stack/toast-stack';
+import { ImageUploadField } from '@/components/features/media/ImageUploadField';
 import { CategorySelect } from '@/components/features/posts/CategorySelect';
 import {
   ContentPageShell,
@@ -36,7 +32,6 @@ import {
   reorderGadgetsAction,
   saveGadgetAction,
 } from '@/lib/cms/actions';
-import { ImageUploadField } from '@/components/features/media/ImageUploadField';
 import {
   reorderArrayByInsertIndex,
   useGridDragReorder,
@@ -53,27 +48,19 @@ export interface GadgetsManagerProps {
 const GADGET_GROUP_KEY = 'gadgets-all';
 
 /**
- * 検索キーワードが対象ガジェットの名称・メーカー・モデル・カテゴリ・紹介文に一致するか判定する。
+ * 検索キーワードが対象ガジェットの製品名またはメーカーに一致するか判定する。
  *
  * @param item ガジェットレコード
- * @param categoryName 紐づくカテゴリ名（未分類時は `null`）
  * @param normalizedQuery 正規化済み検索語
  * @returns 一致する場合は `true`
  */
-function matchesGadgetQuery(
-  item: Gadget,
-  categoryName: string | null,
-  normalizedQuery: string,
-): boolean {
+function matchesGadgetQuery(item: Gadget, normalizedQuery: string): boolean {
   if (!normalizedQuery) {
     return true;
   }
   return (
     item.name.toLowerCase().includes(normalizedQuery) ||
-    (item.manufacturer ?? '').toLowerCase().includes(normalizedQuery) ||
-    (item.model ?? '').toLowerCase().includes(normalizedQuery) ||
-    (categoryName ?? '').toLowerCase().includes(normalizedQuery) ||
-    item.description.toLowerCase().includes(normalizedQuery)
+    (item.manufacturer ?? '').toLowerCase().includes(normalizedQuery)
   );
 }
 
@@ -96,7 +83,7 @@ function matchesGadgetCategoryTab(item: Gadget, tabValue: string): boolean {
 
 /**
  * Gadgets（所有ガジェット紹介）の 4 列透過画像グリッド・DB カテゴリ切替・
- * ドラッグ並べ替え・追加／編集／削除を行う管理ビュー。
+ * 所有数バッジ・アーカイブ状態・ドラッグ並べ替え・Arc UI Drawer 編集を行う管理ビュー。
  *
  * @param props 初期ガジェット一覧と DB 管理のカテゴリ一覧
  * @returns Gadgets 管理コンポーネント JSX 要素
@@ -109,7 +96,7 @@ export function GadgetsManager({
   const [categories, setCategories] = useState<Category[]>(initialCategories);
   const [search, setSearch] = useState('');
   const [activeCategory, setActiveCategory] = useState<string>('all');
-  const [dialogOpen, setDialogOpen] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const [editing, setEditing] = useState<Gadget | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Gadget | null>(null);
 
@@ -117,32 +104,20 @@ export function GadgetsManager({
   const [manufacturer, setManufacturer] = useState('');
   const [model, setModel] = useState('');
   const [categoryId, setCategoryId] = useState<string | null>(null);
+  const [quantity, setQuantity] = useState<number>(1);
+  const [isArchived, setIsArchived] = useState(false);
   const [imageUrl, setImageUrl] = useState('');
   const [description, setDescription] = useState('');
-  const [productUrl, setProductUrl] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const { toast } = useToastStack();
 
   const normalizedQuery = search.trim().toLowerCase();
 
-  // カテゴリ ID -> Category の高速参照マップ
-  const categoryMap = useMemo(
-    () => new Map(categories.map((cat) => [cat.id, cat])),
-    [categories],
-  );
-
-  // 検索条件のみ適用したベース配列（タブ件数計算に利用）
+  // 検索条件（製品名またはメーカー）のみ適用したベース配列
   const queryMatchedItems = useMemo(
-    () =>
-      items.filter((item) =>
-        matchesGadgetQuery(
-          item,
-          item.category_id ? (categoryMap.get(item.category_id)?.name ?? null) : null,
-          normalizedQuery,
-        ),
-      ),
-    [items, categoryMap, normalizedQuery],
+    () => items.filter((item) => matchesGadgetQuery(item, normalizedQuery)),
+    [items, normalizedQuery],
   );
 
   // Blog / Diary / Works と統一した DB カテゴリ切替タブ
@@ -196,7 +171,10 @@ export function GadgetsManager({
   );
 
   const canReorder =
-    resolvedActiveTab === 'all' && !normalizedQuery && !isPending && visibleItems.length > 1;
+    resolvedActiveTab === 'all' &&
+    !normalizedQuery &&
+    !isPending &&
+    visibleItems.length > 1;
 
   /**
    * ドラッグまたはキーボード操作による並べ替えを楽観適用し、Server Action で永続化する。
@@ -248,9 +226,9 @@ export function GadgetsManager({
   });
 
   /**
-   * ガジェット新規登録モーダルを開く。
+   * ガジェット新規登録 Drawer を開く。
    */
-  function openCreateDialog() {
+  function openCreateDrawer() {
     setEditing(null);
     setName('');
     setManufacturer('');
@@ -260,36 +238,48 @@ export function GadgetsManager({
         ? resolvedActiveTab
         : null,
     );
+    setQuantity(1);
+    setIsArchived(false);
     setImageUrl('');
     setDescription('');
-    setProductUrl('');
     setError(null);
-    setDialogOpen(true);
+    setDrawerOpen(true);
   }
 
   /**
-   * 既存ガジェットの編集モーダルを開く。
+   * 既存ガジェットの編集 Drawer を開く。
    *
    * @param gadget 編集対象レコード
    */
-  function openEditDialog(gadget: Gadget) {
+  function openEditDrawer(gadget: Gadget) {
     setEditing(gadget);
     setName(gadget.name);
     setManufacturer(gadget.manufacturer ?? '');
     setModel(gadget.model ?? '');
     setCategoryId(gadget.category_id);
+    setQuantity(Math.max(1, gadget.quantity ?? 1));
+    setIsArchived(Boolean(gadget.is_archived));
     setImageUrl(gadget.image_url);
     setDescription(gadget.description);
-    setProductUrl(gadget.product_url ?? '');
     setError(null);
-    setDialogOpen(true);
+    setDrawerOpen(true);
   }
 
   /**
    * ガジェットの作成・更新を Server Action で保存する。
+   *
+   * @param event フォーム送信イベント
    */
-  function handleSave() {
+  function handleSave(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
     setError(null);
+
+    const parsedQuantity = Math.floor(quantity);
+    if (!Number.isFinite(parsedQuantity) || parsedQuantity < 1) {
+      setError('所有数は 1 以上の整数で入力してください。');
+      return;
+    }
+
     startTransition(async () => {
       const result = await saveGadgetAction({
         id: editing?.id,
@@ -299,7 +289,8 @@ export function GadgetsManager({
         category_id: categoryId,
         image_url: imageUrl,
         description,
-        product_url: productUrl,
+        quantity: parsedQuantity,
+        is_archived: isArchived,
         sort_order: editing?.sort_order ?? items.length,
       });
 
@@ -314,7 +305,7 @@ export function GadgetsManager({
           ? prev.map((item) => (item.id === result.data.id ? result.data : item))
           : [...prev, result.data];
       });
-      setDialogOpen(false);
+      setDrawerOpen(false);
       toast({
         type: 'success',
         title: editing
@@ -346,19 +337,19 @@ export function GadgetsManager({
         title="Gadgets"
         searchValue={search}
         onSearchChange={setSearch}
-        searchPlaceholder="製品名・メーカー・モデル・カテゴリで検索..."
+        searchPlaceholder="製品名・メーカーで検索..."
         searchAriaLabel="Gadgets を検索"
         primaryAction={{
           label: 'ガジェットを追加',
           icon: <Plus size={15} aria-hidden="true" />,
-          onClick: openCreateDialog,
+          onClick: openCreateDrawer,
         }}
         tabs={categoryTabs}
         activeTab={resolvedActiveTab}
         onTabChange={setActiveCategory}
         tabsAriaLabel="Gadgets カテゴリタブ"
         alert={
-          error && !dialogOpen ? (
+          error && !drawerOpen ? (
             <Alert
               tone="danger"
               title="操作エラー"
@@ -388,7 +379,7 @@ export function GadgetsManager({
                   type="button"
                   variant="secondary"
                   size="sm"
-                  onClick={openCreateDialog}
+                  onClick={openCreateDrawer}
                 >
                   <Plus size={15} aria-hidden="true" />
                   <span>最初のガジェットを追加</span>
@@ -436,6 +427,7 @@ export function GadgetsManager({
                     className={styles.card}
                     data-reorderable={canReorder ? 'true' : undefined}
                     data-dragging={isDraggingThis ? 'true' : undefined}
+                    data-archived={gadget.is_archived ? 'true' : undefined}
                     data-drop-edge={dropEdge}
                     onPointerDown={(event) =>
                       handleItemPointerDown(
@@ -447,36 +439,6 @@ export function GadgetsManager({
                       )
                     }
                   >
-                    {canReorder ? (
-                      <button
-                        type="button"
-                        className={styles.dragHandle}
-                        data-no-drag="true"
-                        data-drag-handle="true"
-                        aria-label={`「${gadget.name}」をドラッグまたは矢印キーで並べ替え`}
-                        title="ドラッグして並べ替え"
-                        onPointerDown={(event) =>
-                          handleItemPointerDown(
-                            event,
-                            GADGET_GROUP_KEY,
-                            index,
-                            visibleItems.length,
-                            true,
-                          )
-                        }
-                        onKeyDown={(event) =>
-                          handleHandleKeyDown(
-                            event,
-                            GADGET_GROUP_KEY,
-                            index,
-                            visibleItems.length,
-                          )
-                        }
-                      >
-                        <More2 size={15} aria-hidden="true" />
-                      </button>
-                    ) : null}
-
                     <div className={styles.menuAnchor} data-no-drag="true">
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
@@ -493,24 +455,10 @@ export function GadgetsManager({
                         <DropdownMenuContent sideOffset={6} align="end">
                           <DropdownMenuItem
                             icon={<Edit2 size={15} aria-hidden="true" />}
-                            onSelect={() => openEditDialog(gadget)}
+                            onSelect={() => openEditDrawer(gadget)}
                           >
                             編集
                           </DropdownMenuItem>
-                          {gadget.product_url ? (
-                            <DropdownMenuItem
-                              icon={<Export size={15} aria-hidden="true" />}
-                              onSelect={() => {
-                                window.open(
-                                  gadget.product_url ?? '',
-                                  '_blank',
-                                  'noopener,noreferrer',
-                                );
-                              }}
-                            >
-                              製品リンクを開く
-                            </DropdownMenuItem>
-                          ) : null}
                           <DropdownMenuSeparator />
                           <DropdownMenuItem
                             icon={<Trash size={15} aria-hidden="true" />}
@@ -532,6 +480,27 @@ export function GadgetsManager({
                         draggable={false}
                         className={styles.image}
                       />
+
+                      {gadget.is_archived ? (
+                        <Badge
+                          size="sm"
+                          tone="neutral"
+                          pill
+                          className={styles.cornerBadge}
+                        >
+                          アーカイブ
+                        </Badge>
+                      ) : gadget.quantity >= 2 ? (
+                        <Badge
+                          size="sm"
+                          tone="neutral"
+                          pill
+                          className={styles.cornerBadge}
+                          aria-label={`所有数 ${gadget.quantity}`}
+                        >
+                          {`×${gadget.quantity}`}
+                        </Badge>
+                      ) : null}
                     </div>
 
                     <div className={styles.meta}>
@@ -542,7 +511,17 @@ export function GadgetsManager({
                           if (shouldSuppressClick()) {
                             return;
                           }
-                          openEditDialog(gadget);
+                          openEditDrawer(gadget);
+                        }}
+                        onKeyDown={(event) => {
+                          if (event.altKey) {
+                            handleHandleKeyDown(
+                              event,
+                              GADGET_GROUP_KEY,
+                              index,
+                              visibleItems.length,
+                            );
+                          }
                         }}
                       >
                         {gadget.name}
@@ -565,12 +544,11 @@ export function GadgetsManager({
         </div>
       </ContentPageShell>
 
-      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent
+      <Drawer open={drawerOpen} onOpenChange={setDrawerOpen}>
+        <DrawerContent
           title={editing ? 'ガジェットを編集' : 'ガジェットを追加'}
-          description="透過画像・メーカー・モデル・カテゴリ・紹介文を登録します。"
         >
-          <div className="mt-4 flex max-h-[75vh] flex-col gap-4 overflow-y-auto pr-1">
+          <form onSubmit={handleSave} className="flex flex-col gap-4">
             {error ? (
               <Alert tone="danger" title="保存エラー">
                 {error}
@@ -582,6 +560,7 @@ export function GadgetsManager({
               placeholder="例: AirPods Max"
               value={name}
               onChange={(event) => setName(event.target.value)}
+              required
             />
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -611,19 +590,41 @@ export function GadgetsManager({
               }
             />
 
-            <Input
-              label="製品リンク URL（任意）"
-              type="url"
-              placeholder="https://..."
-              value={productUrl}
-              onChange={(event) => setProductUrl(event.target.value)}
+            <NumberField
+              label="所有数"
+              value={quantity}
+              onValueChange={setQuantity}
+              min={1}
+              max={999}
+              step={1}
+              limitHint={(edge, limit) =>
+                edge === 'min' ? `最小 ${limit}` : `最大 ${limit}`
+              }
             />
 
+            <div className={styles.archiveSwitchRow}>
+              <div className={styles.archiveSwitchMeta}>
+                <span className={styles.archiveSwitchTitle}>アーカイブ</span>
+                <span className={styles.archiveSwitchHint}>
+                  以前所有していたものとしてマークします
+                </span>
+              </div>
+              <Switch
+                checked={isArchived}
+                onCheckedChange={setIsArchived}
+                aria-label="アーカイブ（以前所有していたもの）"
+              />
+            </div>
+
             <ImageUploadField
-              label="ガジェット画像（透過 PNG 推奨・1:1 表示）"
+              label="ガジェット画像"
               folder="gadgets"
+              aspectRatio="1/1"
+              imageFit="contain"
+              dropzoneLabel="ガジェット画像を追加"
               value={imageUrl}
               onChange={setImageUrl}
+              required
             />
 
             <Textarea
@@ -638,22 +639,17 @@ export function GadgetsManager({
               <Button
                 type="button"
                 variant="ghost"
-                onClick={() => setDialogOpen(false)}
+                onClick={() => setDrawerOpen(false)}
               >
                 キャンセル
               </Button>
-              <Button
-                type="button"
-                variant="primary"
-                loading={isPending}
-                onClick={handleSave}
-              >
+              <Button type="submit" variant="primary" loading={isPending}>
                 {editing ? '更新する' : '追加する'}
               </Button>
             </div>
-          </div>
-        </DialogContent>
-      </Dialog>
+          </form>
+        </DrawerContent>
+      </Drawer>
 
       <DeleteConfirmDialog
         open={deleteTarget !== null}

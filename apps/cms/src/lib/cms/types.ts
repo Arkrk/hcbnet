@@ -43,7 +43,7 @@ export interface AnimeGirlFormInput {
   character_name: string;
   anime_title: string;
   image_url: string;
-  description_md: string;
+  description: string;
   sort_order: number;
 }
 
@@ -55,7 +55,8 @@ export interface GadgetFormInput {
   category_id: string | null;
   image_url: string;
   description: string;
-  product_url: string;
+  quantity: number;
+  is_archived: boolean;
   sort_order: number;
 }
 

@@ -2,11 +2,11 @@
 
 import { useMemo, useState, useTransition } from 'react';
 import type { AnimeGirl, SeasonCour } from '@hcbnet/types';
-import { Award, Edit2, More2, MoreH, Plus, Trash } from 'reicon-react';
+import { Award, Edit2, MoreH, Plus, Trash } from 'reicon-react';
 import { Alert } from '@/components/arc/alert/alert';
 import { Badge } from '@/components/arc/badge/badge';
 import { Button } from '@/components/arc/button/button';
-import { Dialog, DialogContent } from '@/components/arc/dialog/dialog';
+import { Drawer, DrawerContent } from '@/components/arc/drawer/drawer';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -17,8 +17,8 @@ import {
 import { EmptyState } from '@/components/arc/empty-state/empty-state';
 import { Input } from '@/components/arc/input/input';
 import { Select } from '@/components/arc/select/select';
+import { Textarea } from '@/components/arc/textarea/textarea';
 import { useToastStack } from '@/components/arc/toast-stack/toast-stack';
-import { DynamicRichEditor } from '@/components/editor/DynamicRichEditor';
 import { ImageUploadField } from '@/components/features/media/ImageUploadField';
 import {
   ContentPageShell,
@@ -77,14 +77,14 @@ function matchesGirlQuery(item: AnimeGirl, normalizedQuery: string): boolean {
   return (
     item.character_name.toLowerCase().includes(normalizedQuery) ||
     item.anime_title.toLowerCase().includes(normalizedQuery) ||
-    item.description_md.toLowerCase().includes(normalizedQuery)
+    item.description.toLowerCase().includes(normalizedQuery)
   );
 }
 
 /**
  * Girls（クール別アニメキャラクター紹介・1クール最大4人）の管理コンポーネント。
- * 年別切替タブ、最大 4 枚横並びの 16:9 ギャラリーグリッド、ドラッグ並べ替え、
- * および 3 点リーダメニュー（編集・削除）を提供する。
+ * 年別切替タブ、最大 4 枚横並びの 16:9 ギャラリーグリッド、項目全体ドラッグ並べ替え、
+ * Arc UI Drawer 編集フォーム、および 3 点リーダメニュー（編集・削除）を提供する。
  *
  * @param props サーバー側で取得した初期キャラクター一覧
  * @returns Girls 管理 UI の JSX 要素
@@ -93,7 +93,7 @@ export function GirlsManager({ initialItems }: GirlsManagerProps) {
   const [items, setItems] = useState<AnimeGirl[]>(initialItems);
   const [search, setSearch] = useState('');
   const [selectedYearKey, setSelectedYearKey] = useState<string>('all');
-  const [dialogOpen, setDialogOpen] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const [editing, setEditing] = useState<AnimeGirl | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<AnimeGirl | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -101,13 +101,13 @@ export function GirlsManager({ initialItems }: GirlsManagerProps) {
   const [isPending, startTransition] = useTransition();
   const { toast } = useToastStack();
 
-  // フォーム状態（初回レンダーはサーバー安全な固定初期値とし、ダイアログ起動時に現在クールを反映）
+  // フォーム状態（初回レンダーはサーバー安全な固定初期値とし、Drawer 起動時に現在クールを反映）
   const [seasonYear, setSeasonYear] = useState('2026');
   const [seasonCour, setSeasonCour] = useState<SeasonCour>('spring');
   const [characterName, setCharacterName] = useState('');
   const [animeTitle, setAnimeTitle] = useState('');
   const [imageUrl, setImageUrl] = useState('');
-  const [descriptionMd, setDescriptionMd] = useState('');
+  const [description, setDescription] = useState('');
 
   const normalizedQuery = search.trim().toLowerCase();
 
@@ -279,11 +279,11 @@ export function GirlsManager({ initialItems }: GirlsManagerProps) {
   });
 
   /**
-   * 新規登録ダイアログを開く（指定クールまたは表示中の年があれば初期セットする）。
+   * 新規登録 Drawer を開く（指定クールまたは表示中の年があれば初期セットする）。
    *
    * @param preset 初期設定する年・クール（任意）
    */
-  function openCreateDialog(preset?: { year: number; cour: SeasonCour }) {
+  function openCreateDrawer(preset?: { year: number; cour: SeasonCour }) {
     const current = getCurrentSeason();
     const fallbackYear = activeYear ?? current.year;
     const fallbackCour =
@@ -298,16 +298,16 @@ export function GirlsManager({ initialItems }: GirlsManagerProps) {
     setCharacterName('');
     setAnimeTitle('');
     setImageUrl('');
-    setDescriptionMd('');
-    setDialogOpen(true);
+    setDescription('');
+    setDrawerOpen(true);
   }
 
   /**
-   * 既存キャラクターの編集ダイアログを開く。
+   * 既存キャラクターの編集 Drawer を開く。
    *
    * @param girl 編集対象のキャラクター
    */
-  function openEditDialog(girl: AnimeGirl) {
+  function openEditDrawer(girl: AnimeGirl) {
     setEditing(girl);
     setFormError(null);
     setSeasonYear(String(girl.season_year));
@@ -315,8 +315,8 @@ export function GirlsManager({ initialItems }: GirlsManagerProps) {
     setCharacterName(girl.character_name);
     setAnimeTitle(girl.anime_title);
     setImageUrl(girl.image_url);
-    setDescriptionMd(girl.description_md);
-    setDialogOpen(true);
+    setDescription(girl.description);
+    setDrawerOpen(true);
   }
 
   /**
@@ -349,7 +349,7 @@ export function GirlsManager({ initialItems }: GirlsManagerProps) {
         character_name: characterName,
         anime_title: animeTitle,
         image_url: imageUrl,
-        description_md: descriptionMd,
+        description,
         sort_order: editing ? editing.sort_order : sameSeasonCount,
       });
 
@@ -363,7 +363,7 @@ export function GirlsManager({ initialItems }: GirlsManagerProps) {
           ? prev.map((item) => (item.id === editing.id ? result.data : item))
           : [...prev, result.data],
       );
-      setDialogOpen(false);
+      setDrawerOpen(false);
       toast({
         type: 'success',
         title: editing ? 'キャラクターを更新しました' : 'キャラクターを登録しました',
@@ -402,7 +402,7 @@ export function GirlsManager({ initialItems }: GirlsManagerProps) {
         primaryAction={{
           label: 'キャラクターを追加',
           icon: <Plus size={15} aria-hidden="true" />,
-          onClick: () => openCreateDialog(),
+          onClick: () => openCreateDrawer(),
         }}
         tabs={tabs}
         activeTab={resolvedYearKey}
@@ -435,7 +435,7 @@ export function GirlsManager({ initialItems }: GirlsManagerProps) {
                   type="button"
                   variant="secondary"
                   size="sm"
-                  onClick={() => openCreateDialog()}
+                  onClick={() => openCreateDrawer()}
                 >
                   <Plus size={15} aria-hidden="true" />
                   <span>最初のキャラクターを登録</span>
@@ -470,7 +470,7 @@ export function GirlsManager({ initialItems }: GirlsManagerProps) {
                         variant="ghost"
                         size="sm"
                         onClick={() =>
-                          openCreateDialog({ year: group.year, cour: group.cour })
+                          openCreateDrawer({ year: group.year, cour: group.cour })
                         }
                       >
                         <Plus size={14} aria-hidden="true" />
@@ -535,36 +535,6 @@ export function GirlsManager({ initialItems }: GirlsManagerProps) {
                               )
                             }
                           >
-                            {groupCanReorder ? (
-                              <button
-                                type="button"
-                                className={styles.dragHandle}
-                                data-no-drag="true"
-                                data-drag-handle="true"
-                                aria-label={`「${girl.character_name}」をドラッグまたは矢印キーで並べ替え`}
-                                title="ドラッグして並べ替え"
-                                onPointerDown={(event) =>
-                                  handleItemPointerDown(
-                                    event,
-                                    group.key,
-                                    index,
-                                    group.matchedItems.length,
-                                    true,
-                                  )
-                                }
-                                onKeyDown={(event) =>
-                                  handleHandleKeyDown(
-                                    event,
-                                    group.key,
-                                    index,
-                                    group.matchedItems.length,
-                                  )
-                                }
-                              >
-                                <More2 size={15} aria-hidden="true" />
-                              </button>
-                            ) : null}
-
                             <div className={styles.menuAnchor} data-no-drag="true">
                               <DropdownMenu>
                                 <DropdownMenuTrigger asChild>
@@ -581,7 +551,7 @@ export function GirlsManager({ initialItems }: GirlsManagerProps) {
                                 <DropdownMenuContent sideOffset={6} align="end">
                                   <DropdownMenuItem
                                     icon={<Edit2 size={15} aria-hidden="true" />}
-                                    onSelect={() => openEditDialog(girl)}
+                                    onSelect={() => openEditDrawer(girl)}
                                   >
                                     編集
                                   </DropdownMenuItem>
@@ -616,7 +586,17 @@ export function GirlsManager({ initialItems }: GirlsManagerProps) {
                                   if (shouldSuppressClick()) {
                                     return;
                                   }
-                                  openEditDialog(girl);
+                                  openEditDrawer(girl);
+                                }}
+                                onKeyDown={(event) => {
+                                  if (event.altKey) {
+                                    handleHandleKeyDown(
+                                      event,
+                                      group.key,
+                                      index,
+                                      group.matchedItems.length,
+                                    );
+                                  }
                                 }}
                               >
                                 {girl.character_name}
@@ -641,23 +621,19 @@ export function GirlsManager({ initialItems }: GirlsManagerProps) {
         </div>
       </ContentPageShell>
 
-      {/* 追加・編集ダイアログ */}
-      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent
+      {/* 追加・編集 Drawer */}
+      <Drawer open={drawerOpen} onOpenChange={setDrawerOpen}>
+        <DrawerContent
           title={editing ? 'キャラクターを編集' : 'キャラクターを追加'}
-          description="1クールにつき最大4人まで登録できます。紹介文は Markdown に対応しています。"
         >
-          <form
-            onSubmit={handleSave}
-            className="mt-4 flex max-h-[75vh] flex-col gap-4 overflow-y-auto pr-1"
-          >
+          <form onSubmit={handleSave} className="flex flex-col gap-4">
             {formError ? (
               <Alert tone="danger" title="入力エラー">
                 {formError}
               </Alert>
             ) : null}
 
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-2 gap-3">
               <Input
                 label="西暦年"
                 type="number"
@@ -675,45 +651,46 @@ export function GirlsManager({ initialItems }: GirlsManagerProps) {
               />
             </div>
 
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Input
-                label="キャラクター名"
-                value={characterName}
-                onChange={(event) => setCharacterName(event.target.value)}
-                placeholder="キャラクター名を入力"
-                required
-              />
-              <Input
-                label="作品タイトル"
-                value={animeTitle}
-                onChange={(event) => setAnimeTitle(event.target.value)}
-                placeholder="アニメ作品名を入力"
-                required
-              />
-            </div>
-
-            <ImageUploadField
-              label="キャラクター画像（16:9 推奨）"
-              value={imageUrl}
-              onChange={setImageUrl}
-              folder="girls"
+            <Input
+              label="キャラクター名"
+              value={characterName}
+              onChange={(event) => setCharacterName(event.target.value)}
+              placeholder="キャラクター名を入力"
               required
             />
 
-            <DynamicRichEditor
-              label="紹介文（Markdown）"
-              value={descriptionMd}
-              onChange={setDescriptionMd}
-              mediaFolder="girls"
-              minHeight={220}
-              compact
+            <Input
+              label="作品タイトル"
+              value={animeTitle}
+              onChange={(event) => setAnimeTitle(event.target.value)}
+              placeholder="アニメ作品名を入力"
+              required
+            />
+
+            <ImageUploadField
+              label="キャラクター画像"
+              value={imageUrl}
+              onChange={setImageUrl}
+              folder="girls"
+              aspectRatio="16/9"
+              imageFit="cover"
+              dropzoneLabel="キャラクター画像を追加"
+              required
+            />
+
+            <Textarea
+              label="紹介文"
+              placeholder="キャラクターの魅力や印象に残ったシーンなどを入力してください。"
+              rows={5}
+              value={description}
+              onChange={(event) => setDescription(event.target.value)}
             />
 
             <div className="flex justify-end gap-2 pt-2">
               <Button
                 type="button"
                 variant="ghost"
-                onClick={() => setDialogOpen(false)}
+                onClick={() => setDrawerOpen(false)}
               >
                 キャンセル
               </Button>
@@ -722,8 +699,8 @@ export function GirlsManager({ initialItems }: GirlsManagerProps) {
               </Button>
             </div>
           </form>
-        </DialogContent>
-      </Dialog>
+        </DrawerContent>
+      </Drawer>
 
       <DeleteConfirmDialog
         open={deleteTarget !== null}

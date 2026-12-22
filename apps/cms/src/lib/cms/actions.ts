@@ -350,7 +350,7 @@ export async function saveAnimeGirlAction(
     character_name: characterName,
     anime_title: animeTitle,
     image_url: imageUrl,
-    description_md: input.description_md,
+    description: input.description,
     sort_order: Number.isFinite(input.sort_order) ? input.sort_order : otherCount,
   };
 
@@ -449,6 +449,11 @@ export async function saveGadgetAction(
     return { ok: false, error: '画像をアップロードまたは指定してください。' };
   }
 
+  const parsedQuantity = Math.floor(Number(input.quantity));
+  if (!Number.isFinite(parsedQuantity) || parsedQuantity < 1) {
+    return { ok: false, error: '所有数は 1 以上の整数で入力してください。' };
+  }
+
   const payload = {
     name,
     manufacturer: input.manufacturer.trim() || null,
@@ -456,7 +461,8 @@ export async function saveGadgetAction(
     category_id: input.category_id || null,
     image_url: imageUrl,
     description: input.description,
-    product_url: input.product_url.trim() || null,
+    quantity: parsedQuantity,
+    is_archived: Boolean(input.is_archived),
     sort_order: Number.isFinite(input.sort_order) ? input.sort_order : 0,
   };
 

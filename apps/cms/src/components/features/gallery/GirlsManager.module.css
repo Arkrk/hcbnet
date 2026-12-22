@@ -37,8 +37,8 @@
 .grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
-  margin: 0;
+  gap: 4px 0;
+  margin: 0 -8px;
   padding: 0;
   list-style: none;
 }
@@ -46,14 +46,14 @@
 @container content-body (min-width: 520px) {
   .grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 16px;
+    gap: 4px 0;
   }
 }
 
 @container content-body (min-width: 920px) {
   .grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 16px;
+    gap: 4px 0;
   }
 }
 
@@ -64,12 +64,12 @@
 
 .card {
   position: relative;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   height: 100%;
-  margin: -8px;
   border-radius: var(--radius-lg);
-  padding: 8px;
+  padding: 8px 8px 10px;
   transition:
     background-color var(--duration-fast) var(--ease-standard),
     opacity var(--duration-fast) var(--ease-standard);
@@ -98,11 +98,11 @@
 }
 
 .card[data-drop-edge='before']::before {
-  left: -4px;
+  left: -1.5px;
 }
 
 .card[data-drop-edge='after']::after {
-  right: -4px;
+  right: -1.5px;
 }
 
 .mediaFrame {
@@ -193,32 +193,7 @@
   transition: opacity var(--duration-fast) var(--ease-standard);
 }
 
-.dragHandle {
-  position: absolute;
-  top: 14px;
-  left: 14px;
-  z-index: 2;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: color-mix(in oklab, var(--surface) 84%, transparent);
-  backdrop-filter: blur(8px);
-  color: var(--text-secondary);
-  opacity: 0;
-  cursor: grab;
-  touch-action: none;
-  transition:
-    opacity var(--duration-fast) var(--ease-standard),
-    background-color var(--duration-fast) var(--ease-standard),
-    color var(--duration-fast) var(--ease-standard);
-}
-
 .card:focus-within .menuAnchor,
-.card:focus-within .dragHandle,
 .menuAnchor:has([data-state='open']) {
   opacity: 1;
 }
@@ -232,20 +207,13 @@
     transform: scale(1.02);
   }
 
-  .card:hover .menuAnchor,
-  .card:hover .dragHandle {
+  .card:hover .menuAnchor {
     opacity: 1;
-  }
-
-  .dragHandle:hover {
-    background: var(--surface);
-    color: var(--foreground);
   }
 }
 
 @media (hover: none), (pointer: coarse) {
-  .menuAnchor,
-  .dragHandle {
+  .menuAnchor {
     opacity: 1;
   }
 }
@@ -262,8 +230,7 @@
 @media (prefers-reduced-motion: reduce) {
   .card,
   .image,
-  .menuAnchor,
-  .dragHandle {
+  .menuAnchor {
     transition: none;
   }
 

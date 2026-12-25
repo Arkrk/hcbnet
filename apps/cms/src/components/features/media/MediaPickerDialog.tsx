@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { MediaListResult, MediaObject } from '@hcbnet/types';
 import { Gallery, Refresh, Upload } from 'reicon-react';
 import { Alert } from '@/components/arc/alert/alert';
@@ -40,6 +40,18 @@ export interface MediaPickerDialogProps {
   title?: string;
 }
 
+const PICKER_CACHE_TTL_MS = 60_000;
+const PICKER_RENDER_BATCH_SIZE = 36;
+
+interface MediaPickerCache {
+  items: MediaObject[];
+  nextCursor: string | null;
+  isTruncated: boolean;
+  fetchedAt: number;
+}
+
+let cachedPickerList: MediaPickerCache | null = null;
+
 /**
  * Cloudflare R2 のメディアライブラリからフォトグリッドで画像を選択、
  * またはアップロードボタンから新規画像を直接アップロードして公開 URL を取得する共通ダイアログ。
@@ -58,9 +70,15 @@ export function MediaPickerDialog({
   folder = 'blog',
   title = '画像を選択',
 }: MediaPickerDialogProps) {
-  const [items, setItems] = useState<MediaObject[]>([]);
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
-  const [isTruncated, setIsTruncated] = useState(false);
+  const [items, setItems] = useState<MediaObject[]>(
+    () => cachedPickerList?.items ?? [],
+  );
+  const [nextCursor, setNextCursor] = useState<string | null>(
+    () => cachedPickerList?.nextCursor ?? null,
+  );
+  const [isTruncated, setIsTruncated] = useState<boolean>(
+    () => cachedPickerList?.isTruncated ?? false,
+  );
   const [loadingMore, setLoadingMore] = useState(false);
   const [reloadTick, setReloadTick] = useState(0);
   const [loadedTick, setLoadedTick] = useState(-1);
@@ -68,7 +86,12 @@ export function MediaPickerDialog({
   const [activeFolder, setActiveFolder] = useState<MediaFolderTabValue>('all');
   const [uploading, setUploading] = useState(false);
   const [selectedOrder, setSelectedOrder] = useState<string[]>([]);
+  const [renderBatch, setRenderBatch] = useState<{
+    folder: MediaFolderTabValue;
+    limit: number;
+  }>({ folder: 'all', limit: PICKER_RENDER_BATCH_SIZE });
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const sentinelRef = useRef<HTMLDivElement | null>(null);
   const { toast } = useToastStack();
 
   /**
@@ -76,16 +99,37 @@ export function MediaPickerDialog({
    *
    * @param nextOpen 新しい開閉状態
    */
-  function handleDialogOpenChange(nextOpen: boolean) {
-    if (!nextOpen) {
-      setSelectedOrder([]);
-      setError(null);
-    }
-    onOpenChange(nextOpen);
-  }
+  const handleDialogOpenChange = useCallback(
+    (nextOpen: boolean) => {
+      if (!nextOpen) {
+        setSelectedOrder([]);
+        setError(null);
+      }
+      onOpenChange(nextOpen);
+    },
+    [onOpenChange],
+  );
 
   useEffect(() => {
     if (!open) {
+      return;
+    }
+
+    const forceRefresh = reloadTick > 0;
+    const hasFreshCache =
+      !forceRefresh &&
+      cachedPickerList !== null &&
+      Date.now() - cachedPickerList.fetchedAt < PICKER_CACHE_TTL_MS;
+
+    if (hasFreshCache && cachedPickerList) {
+      const snapshot = cachedPickerList;
+      queueMicrotask(() => {
+        setItems(snapshot.items);
+        setNextCursor(snapshot.nextCursor);
+        setIsTruncated(snapshot.isTruncated);
+        setError(null);
+        setLoadedTick(reloadTick);
+      });
       return;
     }
 
@@ -106,6 +150,12 @@ export function MediaPickerDialog({
           setLoadedTick(targetTick);
           return;
         }
+        cachedPickerList = {
+          items: data.items,
+          nextCursor: data.nextCursor,
+          isTruncated: data.isTruncated,
+          fetchedAt: Date.now(),
+        };
         setItems(data.items);
         setNextCursor(data.nextCursor);
         setIsTruncated(data.isTruncated);
@@ -153,7 +203,16 @@ export function MediaPickerDialog({
         return;
       }
 
-      setItems((prev) => [...prev, ...data.items]);
+      setItems((prev) => {
+        const merged = [...prev, ...data.items];
+        cachedPickerList = {
+          items: merged,
+          nextCursor: data.nextCursor,
+          isTruncated: data.isTruncated,
+          fetchedAt: Date.now(),
+        };
+        return merged;
+      });
       setNextCursor(data.nextCursor);
       setIsTruncated(data.isTruncated);
     } catch {
@@ -195,10 +254,20 @@ export function MediaPickerDialog({
       }
 
       const uploadedKeySet = new Set(uploadedItems.map((item) => item.key));
-      setItems((prev) => [
-        ...uploadedItems,
-        ...prev.filter((existing) => !uploadedKeySet.has(existing.key)),
-      ]);
+      setItems((prev) => {
+        const merged = [
+          ...uploadedItems,
+          ...prev.filter((existing) => !uploadedKeySet.has(existing.key)),
+        ];
+        if (cachedPickerList) {
+          cachedPickerList = {
+            ...cachedPickerList,
+            items: merged,
+            fetchedAt: Date.now(),
+          };
+        }
+        return merged;
+      });
 
       toast({
         type: 'success',
@@ -244,19 +313,22 @@ export function MediaPickerDialog({
    *
    * @param item クリックされたメディアオブジェクト
    */
-  function handlePickItem(item: MediaObject) {
-    if (!multiple) {
-      onSelect(item.url, item.key);
-      handleDialogOpenChange(false);
-      return;
-    }
+  const handlePickItem = useCallback(
+    (item: MediaObject) => {
+      if (!multiple) {
+        onSelect(item.url, item.key);
+        handleDialogOpenChange(false);
+        return;
+      }
 
-    setSelectedOrder((prev) =>
-      prev.includes(item.key)
-        ? prev.filter((key) => key !== item.key)
-        : [...prev, item.key],
-    );
-  }
+      setSelectedOrder((prev) =>
+        prev.includes(item.key)
+          ? prev.filter((key) => key !== item.key)
+          : [...prev, item.key],
+      );
+    },
+    [multiple, onSelect, handleDialogOpenChange],
+  );
 
   /**
    * 複数選択された画像を選択順のまま確定して呼び出し元へ返す。
@@ -303,6 +375,47 @@ export function MediaPickerDialog({
     }
     return items.filter((item) => resolveMediaFolder(item.key) === activeFolder);
   }, [items, activeFolder]);
+
+  const visibleLimit =
+    renderBatch.folder === activeFolder
+      ? renderBatch.limit
+      : PICKER_RENDER_BATCH_SIZE;
+
+  const renderedItems = useMemo(
+    () =>
+      filteredItems.length > visibleLimit
+        ? filteredItems.slice(0, visibleLimit)
+        : filteredItems,
+    [filteredItems, visibleLimit],
+  );
+
+  const hasMoreLocalItems = filteredItems.length > visibleLimit;
+
+  useEffect(() => {
+    if (!open || !hasMoreLocalItems) {
+      return;
+    }
+    const sentinel = sentinelRef.current;
+    if (!sentinel || typeof IntersectionObserver === 'undefined') {
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setRenderBatch((prev) => ({
+            folder: activeFolder,
+            limit:
+              (prev.folder === activeFolder
+                ? prev.limit
+                : PICKER_RENDER_BATCH_SIZE) + PICKER_RENDER_BATCH_SIZE,
+          }));
+        }
+      },
+      { rootMargin: '320px 0px' },
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [open, hasMoreLocalItems, activeFolder]);
 
   const selectedKeySet = useMemo(() => new Set(selectedOrder), [selectedOrder]);
   const uploadButtonVariant = multiple ? 'secondary' : 'primary';
@@ -421,7 +534,7 @@ export function MediaPickerDialog({
             ) : (
               <div className="flex flex-col gap-3 pb-2">
                 <MediaGrid
-                  items={filteredItems}
+                  items={renderedItems}
                   mode="pick"
                   multiple={multiple}
                   selectedKeys={multiple ? selectedKeySet : undefined}
@@ -429,7 +542,11 @@ export function MediaPickerDialog({
                   ariaLabel="選択可能なメディア画像一覧"
                 />
 
-                {isTruncated && nextCursor ? (
+                {hasMoreLocalItems ? (
+                  <div ref={sentinelRef} className="h-px w-full" aria-hidden="true" />
+                ) : null}
+
+                {!hasMoreLocalItems && isTruncated && nextCursor ? (
                   <div className="flex justify-center pt-1">
                     <Button
                       type="button"

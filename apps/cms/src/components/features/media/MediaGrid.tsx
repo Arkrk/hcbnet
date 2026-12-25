@@ -1,12 +1,18 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
+import Image from 'next/image';
 import type { MediaObject } from '@hcbnet/types';
 import { Check, Copy } from 'reicon-react';
 import styles from './MediaGrid.module.css';
 
 const LONG_PRESS_DURATION_MS = 450;
 const LONG_PRESS_MOVE_THRESHOLD_PX = 8;
+/** 初期ビューポート内に収まる先頭タイル数（これ以降のタイルのみ `content-visibility: auto` を適用） */
+const ABOVE_FOLD_TILE_COUNT = 18;
+/** グリッドサムネイル用のレスポンシブ `sizes` ヒント */
+const TILE_IMAGE_SIZES =
+  '(max-width: 640px) 46vw, (max-width: 1024px) 24vw, 200px';
 
 export interface MediaGridProps {
   /** グリッド表示するメディアアイテム一覧 */
@@ -31,6 +37,8 @@ export interface MediaGridProps {
 
 interface MediaGridTileProps {
   item: MediaObject;
+  deferred: boolean;
+  priorityLoad: boolean;
   mode: 'manage' | 'pick';
   multiple: boolean;
   selected: boolean;
@@ -43,16 +51,31 @@ interface MediaGridTileProps {
 }
 
 /**
- * 単一のメディア画像タイルを描画する内部コンポーネント。
- * 管理モードでは PC ホバーの左上チェックボックス・右クリック・モバイル長押しで選択切替を行い、
- * PC ホバーの右上ボタンで画像 URL をワンクリックコピーできる。
- * 複数選択ピッカーモードではクリックでチェック状態を切り替える。
+ * `next/image` によるサーバーサイド縮小サムネイル最適化を適用すべき URL かを判定する。
+ * GIF（アニメーション維持）および非 HTTP(S) URL はそのまま配信する。
+ *
+ * @param url 画像の公開 URL
+ * @returns 最適化をバイパスする場合は `true`
+ */
+function shouldBypassImageOptimization(url: string): boolean {
+  if (!/^https?:\/\//i.test(url)) {
+    return true;
+  }
+  return /\.gif(?:$|[?#])/i.test(url);
+}
+
+/**
+ * 単一のメディア画像タイルを描画するメモ化内部コンポーネント。
+ * `next/image` による縮小 WebP/AVIF サムネイルと 1:1 `object-fit: contain` 表示を組み合わせ、
+ * 選択・コピー時に該当タイルのみ再レンダリングされるよう最適化する。
  *
  * @param props タイル表示・選択・コピー・クリック用プロパティ
  * @returns メディアタイル `<li>` 要素
  */
-function MediaGridTile({
+const MediaGridTile = memo(function MediaGridTile({
   item,
+  deferred,
+  priorityLoad,
   mode,
   multiple,
   selected,
@@ -106,7 +129,10 @@ function MediaGridTile({
       pressTimerRef.current = null;
       longPressFiredRef.current = true;
       onToggleSelect(item.key);
-      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      if (
+        typeof navigator !== 'undefined' &&
+        typeof navigator.vibrate === 'function'
+      ) {
         navigator.vibrate(10);
       }
     }, LONG_PRESS_DURATION_MS);
@@ -123,7 +149,10 @@ function MediaGridTile({
     }
     const dx = Math.abs(event.clientX - pressStartRef.current.x);
     const dy = Math.abs(event.clientY - pressStartRef.current.y);
-    if (dx > LONG_PRESS_MOVE_THRESHOLD_PX || dy > LONG_PRESS_MOVE_THRESHOLD_PX) {
+    if (
+      dx > LONG_PRESS_MOVE_THRESHOLD_PX ||
+      dy > LONG_PRESS_MOVE_THRESHOLD_PX
+    ) {
       clearLongPressTimer();
     }
   }
@@ -168,7 +197,7 @@ function MediaGridTile({
 
   return (
     <li
-      className={styles.tile}
+      className={deferred ? `${styles.tile} ${styles.tileDeferred}` : styles.tile}
       data-mode={mode}
       data-selected={selected ? 'true' : 'false'}
       onContextMenu={handleContextMenu}
@@ -187,7 +216,7 @@ function MediaGridTile({
               : `${fileName} を選択`
             : selectionMode
               ? `${fileName} の選択を切り替え`
-              : `${fileName} の詳細を表示`
+              : `${fileName} を全画面プレビュー`
         }
         onClick={handleTileClick}
         onPointerDown={handlePointerDown}
@@ -195,12 +224,16 @@ function MediaGridTile({
         onPointerUp={clearLongPressTimer}
         onPointerCancel={clearLongPressTimer}
       >
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
+        <Image
           src={item.url}
           alt={fileName}
-          loading="lazy"
+          fill
+          sizes={TILE_IMAGE_SIZES}
+          quality={72}
+          unoptimized={shouldBypassImageOptimization(item.url)}
+          loading={priorityLoad ? 'eager' : 'lazy'}
           decoding="async"
+          draggable={false}
           className={styles.tileImage}
         />
       </button>
@@ -210,7 +243,9 @@ function MediaGridTile({
           <button
             type="button"
             className={`${styles.overlayBtn} ${styles.selectBtn}`}
-            aria-label={selected ? `${fileName} の選択を解除` : `${fileName} を選択`}
+            aria-label={
+              selected ? `${fileName} の選択を解除` : `${fileName} を選択`
+            }
             aria-pressed={selected}
             onClick={(event) => {
               event.stopPropagation();
@@ -258,11 +293,12 @@ function MediaGridTile({
       )}
     </li>
   );
-}
+});
 
 /**
- * メディア管理画面およびメディア選択ダイアログで共有するフォトグリッドコンポーネント。
- * コンテナ幅に応じて 2〜6 列へ自動調整し、管理モードでは複数選択・一括操作や URL コピーを提供する。
+ * メディア管理画面およびメディア選択ダイアログで共有する 1:1 フォトグリッドコンポーネント。
+ * コンテナ幅に応じて 2〜6 列へ自動調整し、`next/image` サムネイル最適化・メモ化・
+ * オフスクリーン描画遅延により大量画像でも軽快な操作性を維持する。
  *
  * @param props 表示アイテム一覧・モード・選択／コピー／詳細ハンドラ
  * @returns メディアグリッド JSX 要素
@@ -280,6 +316,11 @@ export function MediaGrid({
 }: MediaGridProps) {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const copyTimerRef = useRef<number | null>(null);
+  const onCopyUrlRef = useRef(onCopyUrl);
+
+  useEffect(() => {
+    onCopyUrlRef.current = onCopyUrl;
+  }, [onCopyUrl]);
 
   useEffect(() => {
     return () => {
@@ -291,23 +332,26 @@ export function MediaGrid({
 
   /**
    * URL コピー処理を実行し、対象タイルのチェックアイコンを短時間点灯させる。
+   * 安定した関数参照を保つことでメモ化タイルの不要な再レンダリングを防ぐ。
    *
    * @param item コピー対象のメディアオブジェクト
    */
-  async function handleCopy(item: MediaObject) {
-    if (!onCopyUrl) {
+  const handleCopy = useCallback((item: MediaObject) => {
+    const callback = onCopyUrlRef.current;
+    if (!callback) {
       return;
     }
-    await onCopyUrl(item);
-    setCopiedKey(item.key);
-    if (copyTimerRef.current !== null) {
-      window.clearTimeout(copyTimerRef.current);
-    }
-    copyTimerRef.current = window.setTimeout(() => {
-      setCopiedKey(null);
-      copyTimerRef.current = null;
-    }, 1600);
-  }
+    void Promise.resolve(callback(item)).then(() => {
+      setCopiedKey(item.key);
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = window.setTimeout(() => {
+        setCopiedKey(null);
+        copyTimerRef.current = null;
+      }, 1600);
+    });
+  }, []);
 
   const selectionMode = (selectedKeys?.size ?? 0) > 0;
 
@@ -318,19 +362,19 @@ export function MediaGrid({
         data-selecting={selectionMode ? 'true' : 'false'}
         aria-label={ariaLabel}
       >
-        {items.map((item) => (
+        {items.map((item, index) => (
           <MediaGridTile
             key={item.key}
             item={item}
+            deferred={index >= ABOVE_FOLD_TILE_COUNT}
+            priorityLoad={index < 12}
             mode={mode}
             multiple={multiple}
             selected={Boolean(selectedKeys?.has(item.key))}
             selectionMode={selectionMode}
             copied={copiedKey === item.key}
             onToggleSelect={onToggleSelect}
-            onCopyUrl={(target) => {
-              void handleCopy(target);
-            }}
+            onCopyUrl={onCopyUrl ? handleCopy : undefined}
             onInspect={onInspect}
             onPick={onPick}
           />

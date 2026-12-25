@@ -89,7 +89,7 @@
 }
 
 .skeletonTile {
-  aspect-ratio: 16 / 9;
+  aspect-ratio: 1 / 1;
   border-radius: var(--radius-control);
   overflow: hidden;
 }

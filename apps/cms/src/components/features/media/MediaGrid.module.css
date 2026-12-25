@@ -1,4 +1,4 @@
-/* メディア一覧・メディア選択ダイアログ共通のフォトグリッドスタイル */
+/* メディア一覧・メディア選択ダイアログ共通の 1:1 フォトグリッドスタイル */
 
 .gridWrap {
   container: media-grid / inline-size;
@@ -9,7 +9,7 @@
 .grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
+  gap: 8px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -39,15 +39,16 @@
   }
 }
 
-/* 個別メディアタイル */
+/* 個別メディアタイル（厳密な 1:1 正方形 + レイアウト／ペイント封じ込め） */
 .tile {
   position: relative;
-  aspect-ratio: 16 / 9;
+  aspect-ratio: 1 / 1;
   min-width: 0;
   overflow: hidden;
   border-radius: var(--radius-control);
   border: 1px solid var(--border-subtle);
   background: var(--surface-muted);
+  contain: layout style paint;
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
@@ -56,12 +57,19 @@
     background-color var(--duration-fast) var(--ease-standard);
 }
 
+/* 初期ビューポート外のタイルのみオフスクリーン描画を遅延してスクロール・初期描画を高速化 */
+.tileDeferred {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 180px;
+}
+
 .tile[data-selected='true'] {
   border-color: var(--accent);
   background: color-mix(in oklab, var(--accent) 14%, var(--surface-muted));
 }
 
 .tileTrigger {
+  position: relative;
   display: block;
   width: 100%;
   height: 100%;
@@ -75,10 +83,14 @@
 }
 
 .tileImage {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
   display: block;
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  padding: 6px;
+  object-fit: contain;
   pointer-events: none;
   -webkit-user-drag: none;
   transition:
@@ -88,7 +100,6 @@
 
 .tile[data-selected='true'] .tileImage {
   transform: scale(0.91);
-  border-radius: calc(var(--radius-control) - 3px);
 }
 
 /* 選択・コピー用の四隅オーバーレイコントロール */
@@ -138,9 +149,9 @@
   height: 20px;
   place-items: center;
   border-radius: var(--radius-pill);
-  border: 1.5px solid oklch(98% 0 0 / 0.92);
-  background: oklch(14% 0 0 / 0.42);
-  color: oklch(98% 0 0);
+  border: 1.5px solid color-mix(in oklab, var(--surface) 88%, transparent);
+  background: color-mix(in oklab, var(--foreground) 42%, transparent);
+  color: var(--surface);
   transition:
     background-color var(--duration-fast) var(--ease-standard),
     border-color var(--duration-fast) var(--ease-standard),
@@ -160,8 +171,8 @@
   height: 24px;
   place-items: center;
   border-radius: var(--radius-pill);
-  background: oklch(14% 0 0 / 0.56);
-  color: oklch(98% 0 0);
+  background: color-mix(in oklab, var(--foreground) 56%, transparent);
+  color: var(--surface);
   transition:
     background-color var(--duration-fast) var(--ease-standard),
     transform var(--duration-fast) var(--ease-standard);
@@ -169,7 +180,7 @@
 
 .copyBtn[data-copied='true'] .copyCircle {
   background: var(--success);
-  color: oklch(98% 0 0);
+  color: var(--surface);
 }
 
 /* 選択済みまたは選択モード中は左上のチェックインジケーターを常時表示 */
@@ -206,7 +217,7 @@
   }
 
   .selectBtn:hover .selectCircle {
-    background: oklch(14% 0 0 / 0.65);
+    background: color-mix(in oklab, var(--foreground) 68%, transparent);
   }
 
   .selectBtn[aria-pressed='true']:hover .selectCircle {
@@ -214,7 +225,7 @@
   }
 
   .copyBtn:hover .copyCircle {
-    background: oklch(14% 0 0 / 0.8);
+    background: color-mix(in oklab, var(--foreground) 78%, transparent);
   }
 
   .copyBtn[data-copied='true']:hover .copyCircle {
@@ -244,8 +255,9 @@
   overflow: hidden;
   padding: 2px 7px;
   border-radius: 5px;
-  background: oklch(14% 0 0 / 0.72);
-  color: oklch(98% 0 0);
+  background: color-mix(in oklab, var(--surface-raised) 88%, transparent);
+  border: 1px solid var(--border-subtle);
+  color: var(--foreground);
   font-size: var(--text-xs);
   font-weight: 400;
   line-height: 1.4;

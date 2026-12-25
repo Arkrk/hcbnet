@@ -1,6 +1,13 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import type {
   MediaListResult,
   MediaObject,
@@ -17,12 +24,10 @@ import {
 } from 'reicon-react';
 import { Alert } from '@/components/arc/alert/alert';
 import { Button } from '@/components/arc/button/button';
-import { CopyButton } from '@/components/arc/copy-button/copy-button';
 import { Dialog, DialogContent } from '@/components/arc/dialog/dialog';
 import { EmptyState } from '@/components/arc/empty-state/empty-state';
 import {
   FileDropzone,
-  formatFileSize,
   type FileDropzoneItem,
 } from '@/components/arc/file-dropzone/file-dropzone';
 import { motionTokens } from '@/components/arc/lib/motion-tokens';
@@ -32,7 +37,6 @@ import {
   ContentPageShell,
   type ContentTabItem,
 } from '@/components/layout/ContentPageShell';
-import { formatDateTimeJa } from '@/lib/cms/types';
 import {
   isKnownMediaFolder,
   MEDIA_FILE_ACCEPT,
@@ -43,6 +47,7 @@ import {
   type MediaFolderTabValue,
 } from '@/lib/media/folders';
 import { MediaGrid } from './MediaGrid';
+import { MediaLightbox } from './MediaLightbox';
 import styles from './MediaManager.module.css';
 
 export interface MediaManagerProps {
@@ -56,10 +61,13 @@ interface MoveApiResponse {
   error?: string;
 }
 
+const RENDER_BATCH_SIZE = 36;
+
 /**
- * Cloudflare R2 バケットの画像をフォトグリッド形式で一覧表示し、
- * プレフィックス切替・検索・複数選択（PC ホバーチェックボックス／右クリック／モバイル長押し）・
- * 下部フローティングツールバーでの一括削除・保存先移動・URL コピー・アップロードを行うメディア管理コンポーネント。
+ * Cloudflare R2 バケットの画像を 1:1 フォトグリッド形式で一覧表示し、
+ * プレフィックス切替・遅延検索・複数選択（PC ホバーチェックボックス／右クリック／モバイル長押し）・
+ * 下部フローティングツールバーでの一括削除・保存先移動・URL コピー・全画面プレビュー・
+ * アップロードを行うメディア管理コンポーネント。
  *
  * @param props サーバー側で初期取得したオブジェクト一覧および初期エラー
  * @returns メディアライブラリ管理 UI の JSX 要素
@@ -76,6 +84,7 @@ export function MediaManager({ initialData, initialError }: MediaManagerProps) {
   const [uploadFolder, setUploadFolder] = useState<MediaFolder>('blog');
   const [uploadDialogOpen, setUploadDialogOpen] = useState(false);
   const [query, setQuery] = useState('');
+  const deferredQuery = useDeferredValue(query);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(initialError ?? null);
 
@@ -92,13 +101,25 @@ export function MediaManager({ initialData, initialError }: MediaManagerProps) {
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
-  // 単一画像の詳細プレビューダイアログ
+  // 単一画像の全画面プレビュー状態
   const [inspectedItem, setInspectedItem] = useState<MediaObject | null>(null);
+
+  // 段階的 DOM 描画件数（タブ／検索条件ごとに初期バッチへ自動リセット）
+  const filterScopeKey = `${activeFolder}::${deferredQuery.trim().toLowerCase()}`;
+  const [renderBatch, setRenderBatch] = useState<{
+    scope: string;
+    limit: number;
+  }>({ scope: filterScopeKey, limit: RENDER_BATCH_SIZE });
+  const visibleLimit =
+    renderBatch.scope === filterScopeKey
+      ? renderBatch.limit
+      : RENDER_BATCH_SIZE;
+  const sentinelRef = useRef<HTMLDivElement | null>(null);
 
   const reduce = useReducedMotion() ?? false;
   const { toast } = useToastStack();
 
-  // Escape キーで選択状態を解除する（ダイアログ表示中はダイアログ側を優先）
+  // Escape キーで選択状態を解除する（ダイアログ／全画面プレビュー表示中はそちらを優先）
   useEffect(() => {
     if (
       selectedKeys.size === 0 ||
@@ -224,28 +245,31 @@ export function MediaManager({ initialData, initialError }: MediaManagerProps) {
    *
    * @param item コピー対象のメディアオブジェクト
    */
-  async function handleCopyUrl(item: MediaObject) {
-    try {
-      await navigator.clipboard.writeText(item.url);
-      toast({
-        type: 'success',
-        title: '画像 URL をコピーしました',
-        description: item.key,
-      });
-    } catch {
-      toast({
-        type: 'error',
-        title: 'クリップボードへのコピーに失敗しました',
-      });
-    }
-  }
+  const handleCopyUrl = useCallback(
+    async (item: MediaObject) => {
+      try {
+        await navigator.clipboard.writeText(item.url);
+        toast({
+          type: 'success',
+          title: '画像 URL をコピーしました',
+          description: item.key,
+        });
+      } catch {
+        toast({
+          type: 'error',
+          title: 'クリップボードへのコピーに失敗しました',
+        });
+      }
+    },
+    [toast],
+  );
 
   /**
    * 指定キーの選択状態を切り替える。
    *
    * @param key 選択を切り替えるオブジェクトキー
    */
-  function handleToggleSelect(key: string) {
+  const handleToggleSelect = useCallback((key: string) => {
     setSelectedKeys((prev) => {
       const next = new Set(prev);
       if (next.has(key)) {
@@ -255,43 +279,70 @@ export function MediaManager({ initialData, initialError }: MediaManagerProps) {
       }
       return next;
     });
-  }
+  }, []);
 
   /**
    * 保存先移動ダイアログを開く。
    *
    * @param keys 移動対象のオブジェクトキー配列
    */
-  function openMoveDialog(keys: string[]) {
-    if (keys.length === 0) {
-      return;
-    }
-    const firstFolder = resolveMediaFolder(keys[0]);
-    const defaultDest: MediaFolder =
-      firstFolder !== 'other' && firstFolder !== 'blog' ? 'blog' : 'diary';
-    setMoveTargetKeys(keys);
-    setMoveDestination(
-      isKnownMediaFolder(activeFolder) && activeFolder !== firstFolder
-        ? activeFolder
-        : defaultDest,
-    );
-    setMoveError(null);
-    setMoveDialogOpen(true);
-  }
+  const openMoveDialog = useCallback(
+    (keys: string[]) => {
+      if (keys.length === 0) {
+        return;
+      }
+      const firstFolder = resolveMediaFolder(keys[0]);
+      const defaultDest: MediaFolder =
+        firstFolder !== 'other' && firstFolder !== 'blog' ? 'blog' : 'diary';
+      setMoveTargetKeys(keys);
+      setMoveDestination(
+        isKnownMediaFolder(activeFolder) && activeFolder !== firstFolder
+          ? activeFolder
+          : defaultDest,
+      );
+      setMoveError(null);
+      setMoveDialogOpen(true);
+    },
+    [activeFolder],
+  );
 
   /**
    * 一括または単一の削除確認ダイアログを開く。
    *
    * @param keys 削除対象のオブジェクトキー配列
    */
-  function openDeleteDialog(keys: string[]) {
+  const openDeleteDialog = useCallback((keys: string[]) => {
     if (keys.length === 0) {
       return;
     }
     setDeleteTargetKeys(keys);
     setDeleteError(null);
     setDeleteDialogOpen(true);
-  }
+  }, []);
+
+  /**
+   * 全画面プレビュー内から単一画像の保存先移動ダイアログを開く。
+   *
+   * @param item 移動対象のメディアオブジェクト
+   */
+  const handleLightboxMove = useCallback(
+    (item: MediaObject) => {
+      openMoveDialog([item.key]);
+    },
+    [openMoveDialog],
+  );
+
+  /**
+   * 全画面プレビュー内から単一画像の削除確認ダイアログを開く。
+   *
+   * @param item 削除対象のメディアオブジェクト
+   */
+  const handleLightboxDelete = useCallback(
+    (item: MediaObject) => {
+      openDeleteDialog([item.key]);
+    },
+    [openDeleteDialog],
+  );
 
   /**
    * 指定キー群の保存先プレフィックスを `/api/media` (`PATCH`) 経由で移動する。
@@ -312,7 +363,9 @@ export function MediaManager({ initialData, initialError }: MediaManagerProps) {
           targetFolder: moveDestination,
         }),
       });
-      const data = (await response.json().catch(() => null)) as MoveApiResponse | null;
+      const data = (await response.json().catch(() => null)) as
+        | MoveApiResponse
+        | null;
 
       if (!response.ok || !data) {
         setMoveError(data?.error ?? '保存先の移動に失敗しました。');
@@ -432,7 +485,7 @@ export function MediaManager({ initialData, initialError }: MediaManagerProps) {
     setUploadDialogOpen(true);
   }
 
-  const normalizedQuery = query.trim().toLowerCase();
+  const normalizedQuery = deferredQuery.trim().toLowerCase();
 
   const queryMatchedItems = useMemo(() => {
     if (!normalizedQuery) {
@@ -471,6 +524,43 @@ export function MediaManager({ initialData, initialError }: MediaManagerProps) {
       (item) => resolveMediaFolder(item.key) === activeFolder,
     );
   }, [queryMatchedItems, activeFolder]);
+
+  // 画面スクロールに応じて段階的に描画数を拡張する
+  const renderedItems = useMemo(
+    () =>
+      filteredItems.length > visibleLimit
+        ? filteredItems.slice(0, visibleLimit)
+        : filteredItems,
+    [filteredItems, visibleLimit],
+  );
+
+  const hasMoreLocalItems = filteredItems.length > visibleLimit;
+
+  useEffect(() => {
+    if (!hasMoreLocalItems) {
+      return;
+    }
+    const sentinel = sentinelRef.current;
+    if (!sentinel || typeof IntersectionObserver === 'undefined') {
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setRenderBatch((prev) => ({
+            scope: filterScopeKey,
+            limit:
+              (prev.scope === filterScopeKey ? prev.limit : RENDER_BATCH_SIZE) +
+              RENDER_BATCH_SIZE,
+          }));
+        }
+      },
+      { rootMargin: '420px 0px' },
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [hasMoreLocalItems, filterScopeKey]);
 
   const existingKeys = useMemo(() => new Set(items.map((item) => item.key)), [items]);
   const activeSelectedKeys = useMemo(() => {
@@ -620,7 +710,7 @@ export function MediaManager({ initialData, initialError }: MediaManagerProps) {
             }`}
           >
             <MediaGrid
-              items={filteredItems}
+              items={renderedItems}
               mode="manage"
               selectedKeys={activeSelectedKeys}
               onToggleSelect={handleToggleSelect}
@@ -629,7 +719,15 @@ export function MediaManager({ initialData, initialError }: MediaManagerProps) {
               ariaLabel="メディアファイル一覧"
             />
 
-            {isTruncated && nextCursor ? (
+            {hasMoreLocalItems ? (
+              <div
+                ref={sentinelRef}
+                className={styles.loadSentinel}
+                aria-hidden="true"
+              />
+            ) : null}
+
+            {!hasMoreLocalItems && isTruncated && nextCursor ? (
               <div className="flex justify-center pt-2">
                 <Button
                   type="button"
@@ -650,9 +748,8 @@ export function MediaManager({ initialData, initialError }: MediaManagerProps) {
       <Dialog open={uploadDialogOpen} onOpenChange={setUploadDialogOpen}>
         <DialogContent
           title="画像をアップロード"
-          description="アップロードした画像は Cloudflare R2 に保存され、カスタムドメイン URL で配信されます。"
         >
-          <div className="mt-4 flex flex-col gap-4">
+          <div className="flex flex-col gap-4">
             <Select
               label="保存先フォルダ"
               value={uploadFolder}
@@ -765,88 +862,16 @@ export function MediaManager({ initialData, initialError }: MediaManagerProps) {
         </DialogContent>
       </Dialog>
 
-      {/* 画像詳細プレビューダイアログ */}
-      <Dialog
-        open={inspectedItem !== null}
-        onOpenChange={(nextOpen) => {
-          if (!nextOpen) {
-            setInspectedItem(null);
-          }
-        }}
-      >
-        <DialogContent
-          className={styles.detailDialog}
-          title={inspectedItem?.key.split('/').pop() ?? '画像の詳細'}
-          description="画像のプレビューと保存先・サイズ情報を確認できます。"
-        >
-          {inspectedItem ? (
-            <div className="mt-4 flex flex-col gap-4">
-              <div className={styles.detailPreviewFrame}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={inspectedItem.url}
-                  alt={inspectedItem.key}
-                  className={styles.detailPreviewImg}
-                />
-              </div>
-
-              <dl className={styles.detailMetaList}>
-                <dt className={styles.detailMetaLabel}>オブジェクトキー</dt>
-                <dd className={`${styles.detailMetaValue} font-mono`}>
-                  {inspectedItem.key}
-                </dd>
-                <dt className={styles.detailMetaLabel}>サイズ</dt>
-                <dd className={styles.detailMetaValue}>
-                  {formatFileSize(inspectedItem.size)}
-                </dd>
-                <dt className={styles.detailMetaLabel}>更新日時</dt>
-                <dd className={styles.detailMetaValue}>
-                  {formatDateTimeJa(inspectedItem.lastModified)}
-                </dd>
-              </dl>
-
-              <div className={styles.detailFooter}>
-                <CopyButton
-                  value={inspectedItem.url}
-                  label="URLをコピー"
-                  variant="outline"
-                  onCopied={() =>
-                    toast({
-                      type: 'success',
-                      title: '画像 URL をコピーしました',
-                    })
-                  }
-                />
-
-                <div className={styles.detailFooterGroup}>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => openMoveDialog([inspectedItem.key])}
-                  >
-                    <span className="inline-flex items-center gap-1.5">
-                      <FolderMove size={14} aria-hidden="true" />
-                      <span>保存先を移動</span>
-                    </span>
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="danger"
-                    size="sm"
-                    onClick={() => openDeleteDialog([inspectedItem.key])}
-                  >
-                    <span className="inline-flex items-center gap-1.5">
-                      <Trash size={14} aria-hidden="true" />
-                      <span>削除</span>
-                    </span>
-                  </Button>
-                </div>
-              </div>
-            </div>
-          ) : null}
-        </DialogContent>
-      </Dialog>
+      {/* 全画面プレビュー（Lightbox） */}
+      <MediaLightbox
+        items={filteredItems}
+        activeItem={inspectedItem}
+        onActiveItemChange={setInspectedItem}
+        onCopyUrl={handleCopyUrl}
+        onRequestMove={handleLightboxMove}
+        onRequestDelete={handleLightboxDelete}
+        hasForegroundModal={moveDialogOpen || deleteDialogOpen}
+      />
     </>
   );
 }

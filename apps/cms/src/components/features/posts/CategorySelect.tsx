@@ -16,7 +16,9 @@ export interface CategorySelectProps {
   categories: Category[];
   value: string | null;
   onChange: (categoryId: string | null) => void;
-  onCategoryCreated: (category: Category) => void;
+  onCategoryCreated?: (category: Category) => void;
+  /** その場での新規カテゴリ追加ボタンを表示するか（既定: `true`） */
+  allowCreate?: boolean;
   /** 右設定ペインなど狭幅コンテナ向けの縦積みコンパクト表示 */
   compact?: boolean;
 }
@@ -36,6 +38,7 @@ export function CategorySelect({
   value,
   onChange,
   onCategoryCreated,
+  allowCreate = true,
   compact = false,
 }: CategorySelectProps) {
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -64,7 +67,7 @@ export function CategorySelect({
         setError(result.error);
         return;
       }
-      onCategoryCreated(result.data);
+      onCategoryCreated?.(result.data);
       onChange(result.data.id);
       setName('');
       setSlug('');
@@ -74,6 +77,17 @@ export function CategorySelect({
         title: `カテゴリ「${result.data.name}」を追加しました`,
       });
     });
+  }
+
+  if (!allowCreate) {
+    return (
+      <Select
+        label="カテゴリ"
+        value={value ?? NONE_VALUE}
+        onValueChange={(next) => onChange(next === NONE_VALUE ? null : next)}
+        options={options}
+      />
+    );
   }
 
   return (

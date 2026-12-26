@@ -37,6 +37,11 @@ import { DeleteConfirmDialog } from '@/components/layout/DeleteConfirmDialog';
 import { deletePostAction, togglePostStatusAction } from '@/lib/cms/actions';
 import { formatDateTimeJa, POST_TYPE_META } from '@/lib/cms/types';
 import {
+  CategoryAddTabButton,
+  CategoryManageDialogs,
+  renderCategoryTabMenuItems,
+} from './CategoryManageDialogs';
+import {
   PostStatusFilterMenu,
   type PostStatusFilterCounts,
   type PostStatusFilterValue,
@@ -107,6 +112,7 @@ export function PostListView({
 }: PostListViewProps) {
   const router = useRouter();
   const [posts, setPosts] = useState<PostWithRelations[]>(initialPosts);
+  const [categoryList, setCategoryList] = useState<Category[]>(categories);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] =
     useState<PostStatusFilterValue>('all');
@@ -116,6 +122,11 @@ export function PostListView({
   const [deleteTarget, setDeleteTarget] = useState<PostWithRelations | null>(
     null,
   );
+  const [createCategoryOpen, setCreateCategoryOpen] = useState(false);
+  const [renameCategoryTarget, setRenameCategoryTarget] =
+    useState<Category | null>(null);
+  const [deleteCategoryTarget, setDeleteCategoryTarget] =
+    useState<Category | null>(null);
   const [, startTransition] = useTransition();
   const reduce = useReducedMotion() ?? false;
   const { toast } = useToastStack();
@@ -138,6 +149,17 @@ export function PostListView({
     [queryMatchedPosts, statusFilter],
   );
 
+  // 絞り込み前の全投稿からカテゴリ別の実紐づけ件数を集計（削除可否の判定に使用）
+  const totalCountsByCategory = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const post of posts) {
+      if (post.category_id) {
+        counts.set(post.category_id, (counts.get(post.category_id) ?? 0) + 1);
+      }
+    }
+    return counts;
+  }, [posts]);
+
   // Blog / Diary / Works 共通のカテゴリ切替タブを構築
   const tabs: ContentTabItem[] = useMemo(() => {
     const countsByCategory = new Map<string, number>();
@@ -155,14 +177,20 @@ export function PostListView({
 
     const items: ContentTabItem[] = [
       { value: 'all', label: 'すべて', count: baseMatchedPosts.length },
-      ...categories.map((cat) => ({
+      ...categoryList.map((cat) => ({
         value: cat.id,
         label: cat.name,
         count: countsByCategory.get(cat.id) ?? 0,
+        activeMenuContent: renderCategoryTabMenuItems({
+          category: cat,
+          usageCount: totalCountsByCategory.get(cat.id) ?? 0,
+          onRequestRename: setRenameCategoryTarget,
+          onRequestDelete: setDeleteCategoryTarget,
+        }),
       })),
     ];
 
-    if (categories.length > 0 && uncategorizedCount > 0) {
+    if (categoryList.length > 0 && uncategorizedCount > 0) {
       items.push({
         value: 'uncategorized',
         label: '未分類',
@@ -171,7 +199,7 @@ export function PostListView({
     }
 
     return items;
-  }, [baseMatchedPosts, categories]);
+  }, [baseMatchedPosts, categoryList, totalCountsByCategory]);
 
   // アクティブタブが存在しない場合（例: 未分類が 0 件になった場合）は `all` へフォールバック
   const resolvedActiveTab = tabs.some((tab) => tab.value === activeTab)
@@ -285,6 +313,9 @@ export function PostListView({
       activeTab={resolvedActiveTab}
       onTabChange={setActiveTab}
       tabsAriaLabel={`${meta.label} カテゴリタブ`}
+      tabsAppend={
+        <CategoryAddTabButton onClick={() => setCreateCategoryOpen(true)} />
+      }
       tabsTrailing={
         <PostStatusFilterMenu
           value={statusFilter}
@@ -460,6 +491,39 @@ export function PostListView({
             return;
           }
           await handleDelete(deleteTarget);
+        }}
+      />
+
+      <CategoryManageDialogs
+        type={type}
+        createOpen={createCategoryOpen}
+        onCloseCreate={() => setCreateCategoryOpen(false)}
+        onCreated={(created) => {
+          setCategoryList((prev) =>
+            [...prev, created].sort((a, b) => a.name.localeCompare(b.name)),
+          );
+        }}
+        renameTarget={renameCategoryTarget}
+        onCloseRename={() => setRenameCategoryTarget(null)}
+        onRenamed={(updated) => {
+          setCategoryList((prev) =>
+            prev.map((cat) => (cat.id === updated.id ? updated : cat)),
+          );
+          setPosts((prev) =>
+            prev.map((post) =>
+              post.category_id === updated.id
+                ? { ...post, category: updated }
+                : post,
+            ),
+          );
+        }}
+        deleteTarget={deleteCategoryTarget}
+        onCloseDelete={() => setDeleteCategoryTarget(null)}
+        onDeleted={(deletedId) => {
+          setCategoryList((prev) => prev.filter((cat) => cat.id !== deletedId));
+          if (activeTab === deletedId) {
+            setActiveTab('all');
+          }
         }}
       />
     </ContentPageShell>

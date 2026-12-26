@@ -183,6 +183,18 @@
   opacity: 1;
 }
 
+.categoryQuantityRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 136px;
+  align-items: start;
+  gap: var(--space-3);
+}
+
+.quantityFieldWrap {
+  min-width: 0;
+  --number-field-width: 100%;
+}
+
 .archiveSwitchRow {
   display: flex;
   align-items: center;

@@ -21,6 +21,11 @@ import { Switch } from '@/components/arc/switch/switch';
 import { Textarea } from '@/components/arc/textarea/textarea';
 import { useToastStack } from '@/components/arc/toast-stack/toast-stack';
 import { ImageUploadField } from '@/components/features/media/ImageUploadField';
+import {
+  CategoryAddTabButton,
+  CategoryManageDialogs,
+  renderCategoryTabMenuItems,
+} from '@/components/features/posts/CategoryManageDialogs';
 import { CategorySelect } from '@/components/features/posts/CategorySelect';
 import {
   ContentPageShell,
@@ -99,6 +104,11 @@ export function GadgetsManager({
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [editing, setEditing] = useState<Gadget | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Gadget | null>(null);
+  const [createCategoryOpen, setCreateCategoryOpen] = useState(false);
+  const [renameCategoryTarget, setRenameCategoryTarget] =
+    useState<Category | null>(null);
+  const [deleteCategoryTarget, setDeleteCategoryTarget] =
+    useState<Category | null>(null);
 
   const [name, setName] = useState('');
   const [manufacturer, setManufacturer] = useState('');
@@ -119,6 +129,17 @@ export function GadgetsManager({
     () => items.filter((item) => matchesGadgetQuery(item, normalizedQuery)),
     [items, normalizedQuery],
   );
+
+  // 絞り込み前の全ガジェットからカテゴリ別の実紐づけ件数を集計（削除可否の判定に使用）
+  const totalCountsByCategory = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const item of items) {
+      if (item.category_id) {
+        counts.set(item.category_id, (counts.get(item.category_id) ?? 0) + 1);
+      }
+    }
+    return counts;
+  }, [items]);
 
   // Blog / Diary / Works と統一した DB カテゴリ切替タブ
   const categoryTabs: ContentTabItem[] = useMemo(() => {
@@ -142,6 +163,12 @@ export function GadgetsManager({
         value: cat.id,
         label: cat.name,
         count: countsByCategory.get(cat.id) ?? 0,
+        activeMenuContent: renderCategoryTabMenuItems({
+          category: cat,
+          usageCount: totalCountsByCategory.get(cat.id) ?? 0,
+          onRequestRename: setRenameCategoryTarget,
+          onRequestDelete: setDeleteCategoryTarget,
+        }),
       })),
     ];
 
@@ -154,7 +181,7 @@ export function GadgetsManager({
     }
 
     return tabs;
-  }, [queryMatchedItems, categories]);
+  }, [queryMatchedItems, categories, totalCountsByCategory]);
 
   const resolvedActiveTab = categoryTabs.some((tab) => tab.value === activeCategory)
     ? activeCategory
@@ -348,6 +375,9 @@ export function GadgetsManager({
         activeTab={resolvedActiveTab}
         onTabChange={setActiveCategory}
         tabsAriaLabel="Gadgets カテゴリタブ"
+        tabsAppend={
+          <CategoryAddTabButton onClick={() => setCreateCategoryOpen(true)} />
+        }
         alert={
           error && !drawerOpen ? (
             <Alert
@@ -578,29 +608,30 @@ export function GadgetsManager({
               />
             </div>
 
-            <CategorySelect
-              type="gadget"
-              categories={categories}
-              value={categoryId}
-              onChange={setCategoryId}
-              onCategoryCreated={(created) =>
-                setCategories((prev) =>
-                  [...prev, created].sort((a, b) => a.name.localeCompare(b.name)),
-                )
-              }
-            />
-
-            <NumberField
-              label="所有数"
-              value={quantity}
-              onValueChange={setQuantity}
-              min={1}
-              max={999}
-              step={1}
-              limitHint={(edge, limit) =>
-                edge === 'min' ? `最小 ${limit}` : `最大 ${limit}`
-              }
-            />
+            <div className={styles.categoryQuantityRow}>
+              <div className="min-w-0">
+                <CategorySelect
+                  type="gadget"
+                  categories={categories}
+                  value={categoryId}
+                  onChange={setCategoryId}
+                  allowCreate={false}
+                />
+              </div>
+              <div className={styles.quantityFieldWrap}>
+                <NumberField
+                  label="所有数"
+                  value={quantity}
+                  onValueChange={setQuantity}
+                  min={1}
+                  max={999}
+                  step={1}
+                  limitHint={(edge, limit) =>
+                    edge === 'min' ? `最小 ${limit}` : `最大 ${limit}`
+                  }
+                />
+              </div>
+            </div>
 
             <div className={styles.archiveSwitchRow}>
               <div className={styles.archiveSwitchMeta}>
@@ -668,6 +699,35 @@ export function GadgetsManager({
             return;
           }
           await handleDelete(deleteTarget);
+        }}
+      />
+
+      <CategoryManageDialogs
+        type="gadget"
+        createOpen={createCategoryOpen}
+        onCloseCreate={() => setCreateCategoryOpen(false)}
+        onCreated={(created) => {
+          setCategories((prev) =>
+            [...prev, created].sort((a, b) => a.name.localeCompare(b.name)),
+          );
+        }}
+        renameTarget={renameCategoryTarget}
+        onCloseRename={() => setRenameCategoryTarget(null)}
+        onRenamed={(updated) => {
+          setCategories((prev) =>
+            prev.map((cat) => (cat.id === updated.id ? updated : cat)),
+          );
+        }}
+        deleteTarget={deleteCategoryTarget}
+        onCloseDelete={() => setDeleteCategoryTarget(null)}
+        onDeleted={(deletedId) => {
+          setCategories((prev) => prev.filter((cat) => cat.id !== deletedId));
+          if (activeCategory === deletedId) {
+            setActiveCategory('all');
+          }
+          if (categoryId === deletedId) {
+            setCategoryId(null);
+          }
         }}
       />
     </>

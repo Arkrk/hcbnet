@@ -305,6 +305,122 @@ export async function createCategoryAction(
 }
 
 /**
+ * 既存カテゴリの名称およびスラッグを更新する Server Action。
+ *
+ * @param id 対象カテゴリの UUID
+ * @param type カテゴリ種別（`'blog' | 'diary' | 'work' | 'gadget'`）
+ * @param name 変更後のカテゴリ名
+ * @param customSlug 変更後のスラッグ（未入力時はカテゴリ名から自動生成）
+ * @returns 更新されたカテゴリレコード
+ */
+export async function updateCategoryAction(
+  id: string,
+  type: CategoryType,
+  name: string,
+  customSlug?: string,
+): Promise<ActionResult<Category>> {
+  const supabase = await getAuthorizedClient();
+  if (!supabase) {
+    return { ok: false, error: '認証セッションが無効です。再ログインしてください。' };
+  }
+
+  const trimmedName = name.trim();
+  if (!trimmedName) {
+    return { ok: false, error: 'カテゴリ名を入力してください。' };
+  }
+
+  const slug =
+    normalizeSlug(customSlug ?? '') || generateSlugFromTitle(trimmedName, 'cat');
+
+  const { data, error } = await supabase
+    .from('categories')
+    .update({ name: trimmedName, slug })
+    .eq('id', id)
+    .eq('type', type)
+    .select('*')
+    .single();
+
+  if (error || !data) {
+    if (error?.code === '23505') {
+      return {
+        ok: false,
+        error: `同じスラッグ（${slug}）のカテゴリが既に存在します。`,
+      };
+    }
+    return {
+      ok: false,
+      error: error?.message ?? 'カテゴリの更新に失敗しました。',
+    };
+  }
+
+  const basePath = type === 'gadget' ? '/gadgets' : POST_TYPE_META[type].basePath;
+  revalidatePath('/');
+  revalidatePath(basePath);
+  return { ok: true, data };
+}
+
+/**
+ * 紐づく投稿・ガジェットが 0 件のカテゴリを削除する Server Action。
+ * 1 件以上紐づく項目が存在する場合は削除を拒否する。
+ *
+ * @param id 削除対象カテゴリの UUID
+ * @param type カテゴリ種別（`'blog' | 'diary' | 'work' | 'gadget'`）
+ * @returns 削除されたカテゴリの ID
+ */
+export async function deleteCategoryAction(
+  id: string,
+  type: CategoryType,
+): Promise<ActionResult<{ id: string }>> {
+  const supabase = await getAuthorizedClient();
+  if (!supabase) {
+    return { ok: false, error: '認証セッションが無効です。再ログインしてください。' };
+  }
+
+  const usageResult =
+    type === 'gadget'
+      ? await supabase
+          .from('gadgets')
+          .select('id', { count: 'exact', head: true })
+          .eq('category_id', id)
+      : await supabase
+          .from('posts')
+          .select('id', { count: 'exact', head: true })
+          .eq('category_id', id);
+
+  if (usageResult.error) {
+    return {
+      ok: false,
+      error: usageResult.error.message,
+    };
+  }
+
+  if ((usageResult.count ?? 0) > 0) {
+    return {
+      ok: false,
+      error:
+        type === 'gadget'
+          ? 'このカテゴリに紐づくガジェットが 1 件以上あるため削除できません。'
+          : 'このカテゴリに紐づく投稿が 1 件以上あるため削除できません。',
+    };
+  }
+
+  const { error } = await supabase
+    .from('categories')
+    .delete()
+    .eq('id', id)
+    .eq('type', type);
+
+  if (error) {
+    return { ok: false, error: error.message };
+  }
+
+  const basePath = type === 'gadget' ? '/gadgets' : POST_TYPE_META[type].basePath;
+  revalidatePath('/');
+  revalidatePath(basePath);
+  return { ok: true, data: { id } };
+}
+
+/**
  * Girls（アニメキャラクター）を新規作成または更新する Server Action。
  * 1クール（`season_year` + `season_cour`）あたり最大4件の仕様制約を検証する。
  *

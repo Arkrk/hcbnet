@@ -268,6 +268,7 @@ export function PostSettingsPane({
               value={categoryId}
               onChange={onCategoryIdChange}
               onCategoryCreated={onCategoryCreated}
+              allowCreate={false}
               compact
             />
 

@@ -15,6 +15,11 @@ import {
 import { Search, Xmark } from 'reicon-react';
 import { AnimatedCounter } from '@/components/arc/animated-counter/animated-counter';
 import { Button } from '@/components/arc/button/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+} from '@/components/arc/dropdown-menu/dropdown-menu';
 import { motionTokens } from '@/components/arc/lib/motion-tokens';
 import { CmsPageHeader, cmsPageHeaderStyles } from './CmsPageHeader';
 import styles from './ContentPageShell.module.css';
@@ -23,6 +28,8 @@ export interface ContentTabItem {
   value: string;
   label: string;
   count?: number;
+  /** このタブが選択中の状態で再クリックされたときに開くドロップダウンメニューの項目 */
+  activeMenuContent?: ReactNode;
 }
 
 export interface ContentTabsBarProps {
@@ -74,6 +81,8 @@ export interface ContentPageShellProps {
   onTabChange: (nextTab: string) => void;
   /** タブリストのアクセシブル名 */
   tabsAriaLabel?: string;
+  /** 末尾タブのすぐ右隣に配置する補助操作スロット（例: カテゴリ追加 `+` ボタン） */
+  tabsAppend?: ReactNode;
   /** タブバー右端に配置する絞り込みボタン等のスロット（任意） */
   tabsTrailing?: ReactNode;
   /** 本文先頭のエラーバナー等 */
@@ -258,6 +267,7 @@ export function ContentPageShell({
   activeTab,
   onTabChange,
   tabsAriaLabel = `${title} の絞り込みタブ`,
+  tabsAppend,
   tabsTrailing,
   alert,
   floatingOverlay,
@@ -270,6 +280,12 @@ export function ContentPageShell({
   const mobileSearchInputRef = useRef<HTMLInputElement>(null);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [direction, setDirection] = useState(1);
+  const [openMenuTab, setOpenMenuTab] = useState<string | null>(null);
+  const tabPointerStateRef = useRef<{
+    tabValue: string;
+    wasActive: boolean;
+    wasMenuOpen: boolean;
+  } | null>(null);
 
   const isMobileSearchVisible = mobileSearchOpen || searchValue.length > 0;
 
@@ -309,6 +325,7 @@ export function ContentPageShell({
    * @param nextTab 選択されたタブ値
    */
   function handleTabChange(nextTab: string) {
+    setOpenMenuTab(null);
     if (nextTab === activeTab) {
       return;
     }
@@ -318,6 +335,40 @@ export function ContentPageShell({
       setDirection(toIndex > fromIndex ? 1 : -1);
     }
     onTabChange(nextTab);
+  }
+
+  /**
+   * 選択中タブの再クリック（またはキーボード押下）時にカテゴリ操作メニューを開閉する。
+   *
+   * @param event クリックイベント
+   * @param tab クリックされたタブ項目
+   */
+  function handleTabClick(
+    event: React.MouseEvent<HTMLButtonElement>,
+    tab: ContentTabItem,
+  ) {
+    if (!tab.activeMenuContent || activeTab !== tab.value) {
+      tabPointerStateRef.current = null;
+      return;
+    }
+
+    // キーボード操作（Enter / Space）
+    if (event.detail === 0) {
+      setOpenMenuTab((prev) => (prev === tab.value ? null : tab.value));
+      return;
+    }
+
+    // ポインター操作: 押下前からアクティブかつメニュー未展開のときだけ開く
+    const pointerState = tabPointerStateRef.current;
+    tabPointerStateRef.current = null;
+    if (
+      pointerState &&
+      pointerState.tabValue === tab.value &&
+      pointerState.wasActive &&
+      !pointerState.wasMenuOpen
+    ) {
+      setOpenMenuTab(tab.value);
+    }
   }
 
   /**
@@ -517,39 +568,90 @@ export function ContentPageShell({
         <div className={styles.tabsBar}>
           <div className={styles.tabsInner}>
             <LayoutGroup id={uid}>
-              <TabsPrimitive.List asChild aria-label={tabsAriaLabel}>
-                <motion.div
-                  ref={tabListRef}
-                  layoutScroll
-                  className={styles.tabs}
+              <motion.div
+                ref={tabListRef}
+                layoutScroll
+                className={styles.tabs}
+              >
+                <TabsPrimitive.List
+                  aria-label={tabsAriaLabel}
+                  className={styles.tabsList}
                 >
-                  {tabs.map((tab) => (
-                    <TabsPrimitive.Trigger
-                      key={tab.value}
-                      value={tab.value}
-                      className={styles.tab}
-                    >
-                      <span className={styles.tabLabel}>{tab.label}</span>
-                      {typeof tab.count === 'number' ? (
-                        <span className={styles.count}>
-                          <AnimatedCounter value={tab.count} />
-                        </span>
-                      ) : null}
-                      {activeTab === tab.value ? (
-                        <motion.span
-                          className={styles.indicator}
-                          layoutId="indicator"
-                          layoutDependency={activeTab}
-                          transition={
-                            reduce ? still : motionTokens.spring.morph
+                  {tabs.map((tab) => {
+                    const isActive = activeTab === tab.value;
+                    const hasActiveMenu =
+                      isActive && Boolean(tab.activeMenuContent);
+                    const isMenuOpen =
+                      hasActiveMenu && openMenuTab === tab.value;
+
+                    return (
+                      <div key={tab.value} className={styles.tabWrap}>
+                        <TabsPrimitive.Trigger
+                          value={tab.value}
+                          className={styles.tab}
+                          aria-haspopup={hasActiveMenu ? 'menu' : undefined}
+                          aria-expanded={hasActiveMenu ? isMenuOpen : undefined}
+                          title={
+                            hasActiveMenu
+                              ? 'もう一度クリックしてカテゴリを操作'
+                              : undefined
                           }
-                          aria-hidden="true"
-                        />
-                      ) : null}
-                    </TabsPrimitive.Trigger>
-                  ))}
-                </motion.div>
-              </TabsPrimitive.List>
+                          onPointerDown={() => {
+                            tabPointerStateRef.current = {
+                              tabValue: tab.value,
+                              wasActive: activeTab === tab.value,
+                              wasMenuOpen: openMenuTab === tab.value,
+                            };
+                          }}
+                          onClick={(event) => handleTabClick(event, tab)}
+                        >
+                          <span className={styles.tabLabel}>{tab.label}</span>
+                          {typeof tab.count === 'number' ? (
+                            <span className={styles.count}>
+                              <AnimatedCounter value={tab.count} />
+                            </span>
+                          ) : null}
+                          {isActive ? (
+                            <motion.span
+                              className={styles.indicator}
+                              layoutId="indicator"
+                              layoutDependency={activeTab}
+                              transition={
+                                reduce ? still : motionTokens.spring.morph
+                              }
+                              aria-hidden="true"
+                            />
+                          ) : null}
+                        </TabsPrimitive.Trigger>
+
+                        {hasActiveMenu ? (
+                          <DropdownMenu
+                            open={isMenuOpen}
+                            onOpenChange={(nextOpen) => {
+                              setOpenMenuTab(nextOpen ? tab.value : null);
+                            }}
+                          >
+                            <DropdownMenuTrigger asChild>
+                              <span
+                                className={styles.tabMenuAnchor}
+                                tabIndex={-1}
+                                aria-hidden="true"
+                              />
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent sideOffset={6} align="start">
+                              {tab.activeMenuContent}
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        ) : null}
+                      </div>
+                    );
+                  })}
+                </TabsPrimitive.List>
+
+                {tabsAppend ? (
+                  <div className={styles.tabsAppend}>{tabsAppend}</div>
+                ) : null}
+              </motion.div>
             </LayoutGroup>
             {tabsTrailing ? (
               <div className={styles.tabsTrailing}>{tabsTrailing}</div>
